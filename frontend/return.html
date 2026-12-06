@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart-Lib Retrun</title>
+    <link rel="stylesheet" href="style.css">
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"
+    >
+    <script src="return.js" defer></script>
+    <script></script>
+</head>
+<body>
+    <div class="dashboard">
+    
+    <!-- Side Bar -->
+    <aside class="sidebar">
+            <h2 class="logo">
+                <i>SMARTLIB</i>
+            </h2>
+            <h3 class="teks-menu">Menu</h3>
+            <nav>
+                <a href="index.html" class="menu"><i class="fa-solid fa-house"></i>Dashboard</a>
+                <a href="book.html" class="menu"><i class="fa-solid fa-book"></i>Buku</a>
+                <a href="anggota.html" class="menu"><i class="fa-solid fa-users"></i>Anggota</a>
+                <a href="loan.html" class="menu"><i class="fa-solid fa-print"></i>Peminjaman</a>
+                <a href="return.html" class="menu-aktif"><i class="fa-solid fa-pen-to-square"></i>Pengembalian</a>
+            </nav>
+    </aside>
+
+    <main  class="main">
+        <header class="header">
+
+            <div class="header-information">
+                
+                <h2>Pengembalian</h2>
+                <p>Halaman Pengembalian Buku</p>
+            </div>
+
+            <div class="calender">
+
+                <i class="fa-solid fa-calendar"></i>
+                <P id="tanggal-sekarang" >dd-mm-yyyy</P>
+            </div>
+        </header>
+
+        <!-- KONTEN UTAMA -->
+        <section class="return-layout">
+
+            <!-- PANEL KIRI -->
+            <section class="panel form-panel">
+
+                <div class="panel-heading">
+                    <div>
+                        <h3>Informasi Pengembalian</h3>
+                        <p>Pilih transaksi di sebelah kanan.</p>
+                    </div>
+                </div>
+
+                <!-- KONDISI BELUM MEMILIH -->
+                <div class="empty-selection" id="empty-selection">
+                    <strong>Belum ada transaksi dipilih</strong>
+                    <span>Pilih salah satu transaksi dari tabel untuk memulai.</span>
+                </div>
+
+                <!-- FORM PENGEMBALIAN -->
+                <div id="return-information" class="return-information">
+
+                    <div class="identity-grid">
+                        <div class="identity-card">
+                            <span class="field-label">Identitas Anggota</span>
+                            <strong id="nama-anggota">-</strong>
+                            <small id="nomor-anggota">Nomor anggota: -</small>
+                        </div>
+
+                        <div class="identity-card">
+                            <span class="field-label">Identitas Buku</span>
+                            <strong id="judul-buku">-</strong>
+                            <small id="isbn-buku">ISBN: -</small>
+                        </div>
+                    </div>
+
+                    <div class="date-grid">
+                        <div class="field">
+                            <label for="tanggal-pinjam">Tanggal Pinjam</label>
+                            <input type="text" id="tanggal-pinjam" value="-" readonly>
+                        </div>
+
+                        <div class="field">
+                            <label for="tanggal-batas-kembali">Batas Kembali</label>
+                            <input type="text" id="tanggal-batas-kembali" value="-" readonly>
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label for="tanggal-kembali-aktual">Tanggal Kembali Aktual</label>
+                        <input type="date" id="tanggal-kembali-aktual">
+                    </div>
+
+                    <div class="calculation-grid">
+                        <div class="calculation-card">
+                            <span>Hari Terlambat</span>
+                            <strong id="jumlah-hari-terlambat">0 hari</strong>
+                        </div>
+
+                        <div class="calculation-card">
+                            <span>Total Denda</span>
+                            <strong id="denda-terlambat">Rp0</strong>
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label for="status-pembayaran">Status Pembayaran Denda</label>
+                        <select id="status-pembayaran">
+                            <option value="Lunas">Lunas</option>
+                            <option value="Belum Lunas">Belum Lunas</option>
+                        </select>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="button" class="btn-primary" id="btn-proses-pengembalian">
+                            <i class="fa-solid fa-check"></i>
+                            Kembalikan Peminjaman
+                        </button>
+                    </div>
+                </div>
+
+                <!-- FORM PEMBAYARAN DENDA -->
+                <div id="payment-information" class="payment-information">
+
+                    <div class="payment-banner">
+                        <i class="fa-solid fa-receipt"></i>
+                        <div>
+                            <strong>Informasi Pembayaran Denda</strong>
+                            <span>
+                                Transaksi ini sudah dikembalikan. Perbarui status setelah pembayaran diterima.
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="calculation-card payment-total">
+                        <span>Total Denda</span>
+                        <strong id="detail-total-denda">Rp0</strong>
+                    </div>
+
+                    <div class="field">
+                        <label for="detail-status-pembayaran">Status Pembayaran</label>
+                        <select id="detail-status-pembayaran">
+                            <option value="Belum Lunas">Belum Lunas</option>
+                            <option value="Lunas">Lunas</option>
+                        </select>
+                    </div>
+
+                    <button type="button" class="btn-primary" id="btn-simpan-pembayaran">
+                        <i class="fa-solid fa-money-bill-wave"></i>
+                        Simpan Status Pembayaran
+                    </button>
+                </div>
+
+            </section>
+
+            <!-- PANEL KANAN -->
+            <section class="panel table-panel">
+
+                <div class="panel-heading">
+                    <div>
+                        <h3>Daftar Transaksi</h3>
+                        <p>Pilih peminjaman atau lihat seluruh riwayat pengembalian.</p>
+                    </div>
+                </div>
+
+                <!-- TAB TABEL -->
+                <div class="table-toolbar">
+
+                    <div class="table-tabs">
+                        <button type="button" class="tab-button active"
+                            id="tab-peminjaman" data-tab="peminjaman">
+                            <i class="fa-solid fa-book"></i> Peminjaman
+                        </button>
+
+                        <button type="button" class="tab-button"
+                            id="tab-pengembalian" data-tab="pengembalian">
+                            <i class="fa-solid fa-clock-rotate-left"></i> Pengembalian
+                        </button>
+                    </div>
+
+                    <div class="table-filters">
+                        <div class="search-box">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="search" id="cari-transaksi"
+                                placeholder="Cari anggota atau judul buku...">
+                        </div>
+
+                        <select id="filter-transaksi">
+                            <option value="Semua">Semua Status</option>
+                            <option value="Dipinjam">Dipinjam</option>
+                            <option value="Terlambat">Terlambat</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-caption">
+                    <strong id="judul-tabel">Daftar Peminjaman Aktif</strong>
+                    <span id="jumlah-data">Peminjaman yang belum dikembalikan</span>
+                </div>
+
+                <!-- TABEL -->
+                <div class="table-wrap">
+                    <table>
+
+                        <thead id="head-tabel-peminjaman">
+                            <tr>
+                                <th>ID</th>
+                                <th>Anggota</th>
+                                <th>Buku</th>
+                                <th>Tanggal Pinjam</th>
+                                <th>Batas Kembali</th>
+                                <th>Status</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+
+                        <thead id="head-tabel-pengembalian" class="is-hidden">
+                            <tr>
+                                <th>ID</th>
+                                <th>Anggota</th>
+                                <th>Buku</th>
+                                <th>Tanggal Kembali</th>
+                                <th>Hari Terlambat</th>
+                                <th>Denda</th>
+                                <th>Pembayaran</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="daftar-transaksi">
+                            <tr>
+                                <td colspan="7" class="empty-table">
+                                    Data transaksi akan ditampilkan di sini.
+                                </td>
+                            </tr>
+                        </tbody>
+
+                    </table>
+                </div>
+
+                <!-- PAGINATION -->
+                <div class="pagination">
+                    <span id="info-pagination">Halaman 1 / 1</span>
+
+                    <div class="pagination-actions">
+                        <button type="button" id="btn-sebelumnya" disabled>Prev</button>
+                        <button type="button" id="btn-berikutnya" disabled>Next</button>
+                    </div>
+                </div>
+
+            </section>
+        </section>
+    </main>
+
+
+    </div>
+</body>
+</html>

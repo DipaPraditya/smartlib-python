@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart-Lib Book</title>
+     <link rel="stylesheet" href="style.css">
+
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"
+    >
+    <script src="book.js" defer></script>
+</head>
+<body>
+    
+    <div class="dashboard">
+    
+    <!-- Side Bar -->
+    <aside class="sidebar">
+            <h2 class="logo">
+                <i>SMARTLIB</i>
+            </h2>
+            <h3 class="teks-menu">Menu</h3>
+            <nav>
+                <a href="index.html" class="menu"><i class="fa-solid fa-house"></i>Dashboard</a>
+                <a href="book.html" class="menu-aktif"><i class="fa-solid fa-book"></i>Buku</a>
+                <a href="anggota.html" class="menu"><i class="fa-solid fa-users"></i>Anggota</a>
+                <a href="loan.html" class="menu"><i class="fa-solid fa-print"></i>Peminjaman</a>
+                <a href="return.html" class="menu"><i class="fa-solid fa-pen-to-square"></i>Pengembalian</a>
+            </nav>
+    </aside>
+
+    <!-- Isi Utama -->
+    <main class="main">
+            <header class="header">
+
+                <div class="header-information">
+                    <h2>Buku</h2>
+                        <p>Halaman Buku Perpustakaan</p>
+                    </div>
+                <div class="calender">
+
+                <i class="fa-solid fa-calendar"></i>
+                <P id="tanggal-sekarang" >dd-mm-yyyy</P>
+            </div>
+            </header>
+
+            <!-- Pencarian Buku -->
+            <section class="add-buku">
+                <div>
+                    <h2>Library</h2>
+                    <p>Koleksi Buku di Smart-Lib</p>
+                </div>
+
+                <div class="add-buku-button">
+                    <button type="button" id="btn-tambah-buku">
+                        <i class="fa-solid fa-plus"></i>
+                        Tambah Buku
+                    </button>
+                </div>
+            </section>
+
+            <!-- Tambah buku -->
+             <div  class="modal-overlay-buku" id="form-buku" hidden>
+                 <section class="form-buku" id="isi-form-buku">
+                     <h3 id="judul-form">Tambah Buku</h3>
+     
+                     <form id="form-data-buku">
+                         <div class="input-buku">
+                             <label for="judul-buku">Judul Buku</label>
+                             <input type="text" id="judul-buku"
+                                    name="judul_buku" required>
+                         </div>
+     
+                         <div class="input-buku">
+                             <label for="isbn">ISBN</label>
+                             <input type="text" id="isbn" name="isbn">
+                         </div>
+     
+                         <div class="input-buku">
+                             <label for="pengarang">Pengarang</label>
+                             <input type="text" id="pengarang"
+                                    name="pengarang" required>
+                         </div>
+     
+                         <div class="input-buku">
+                             <label for="penerbit">Penerbit</label>
+                             <input type="text" id="penerbit" name="penerbit">
+                         </div>
+     
+                         <div class="input-buku">
+                             <label for="tahun-terbit">Tahun Terbit</label>
+                             <input type="number" id="tahun-terbit"
+                                    name="tahun_terbit" min="1">
+                         </div>
+     
+                         <div class="input-buku">
+                             <label for="jumlah-salinan">Jumlah Salinan</label>
+                             <input type="number" id="jumlah-salinan"
+                                    name="jumlah_salinan" min="0"
+                                    value="1" required>
+                         </div>
+     
+                         <div class="input-buku">
+                             <label for="stok-tersedia">Stok Tersedia</label>
+                             <input type="number" id="stok-tersedia"
+                                    name="stok_tersedia" min="0"
+                                    value="1" required>
+                         </div>
+     
+                         <div class="aksi-form-buku">
+                            <button type="button" id="btn-batal-buku">
+                                Batal
+                            </button>
+
+                            <button type="reset" id="btn-reset-buku">
+                                Reset
+                            </button>
+                                
+                            <button type="submit" id="btn-simpan-buku">
+                                Simpan
+                            </button>
+        
+                         </div>
+                     </form>
+                 </section>
+             </div>
+
+            <!-- Table Wrap -->
+            <section class="table-book-wrap">
+                
+                <!-- Tools -->
+                <div class="book-tools">
+
+                        <h3>Books</h3>
+
+                        <i class="fa-solid fa-magnifying-glass"></i><input type="text" id="cari-buku" placeholder="Cari Judul Buku Atau ISBN">
+                        
+                        <!-- Filter -->
+                        <select name="filter-buku" id="filter-buku">
+                            <option value="Semua Stok">Semua Stok</option>
+                            <option value="Tersedia">Tersedia</option>
+                            <option value="Stok Habis">Stok Habis</option>
+                        </select>
+        
+                        <!-- Pengurutan -->
+                        <select name="pengurutan-buku" id="pengurutan-buku">
+                             <option value="judul-asc">Judul A-Z</option>
+                             <option value="judul-desc">Judul Z-A</option>
+                             <option value="stok-desc">Stok Terbanyak</option>
+                        </select>
+                </div>
+
+                <!-- Tabel Buku -->
+                <table class="table-book">
+                    <thead>
+                        <tr>
+                            <th>id.</th>
+                            <th>Judul Buku</th>
+                            <th>ISBN</th>
+                            <th>Pengarang</th>
+                            <th>Penerbit</th>
+                            <th>Tahun Terbit</th>
+                            <th>Jumlah Salinan</th>
+                            <th>Stok Tersedia</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="daftar-buku">
+                        <tr>
+                            <td colspan="9">Memuat data buku...</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div class="pagination-book" id="pagination-book">
+
+                    <div class="tombol-halaman-book">
+                        <button type="button" id="btn-sebelumnya-book" disabled>
+                            Prev
+                        </button>
+
+                        <span id="nomor-halaman-book">1</span>
+
+                        <button type="button" id="btn-berikutnya-book" disabled>
+                            Next
+                        </button>
+                    </div>
+                </div>
+    
+            </section>
+
+    </main>
+
+</body>
+</html>

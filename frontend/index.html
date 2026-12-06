@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartLib - Dashboard</title>
+    <link rel="stylesheet" href="style.css">
+
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"
+    >
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="dashboard.js" defer></script>
+
+</head>
+<body>
+
+    <div class="dashboard">
+
+        <aside class="sidebar">
+            <h2 class="logo">
+                <i>SMARTLIB</i>
+            </h2>
+            <h3 class="teks-menu">Menu</h3>
+            <nav>
+                <a href="index.html" class="menu-aktif"><i class="fa-solid fa-house"></i>Dashboard</a>
+                <a href="book.html" class="menu"><i class="fa-solid fa-book"></i>Buku</a>
+                <a href="anggota.html" class="menu"><i class="fa-solid fa-users"></i>Anggota</a>
+                <a href="loan.html" class="menu"><i class="fa-solid fa-print"></i>Peminjaman</a>
+                <a href="return.html" class="menu"><i class="fa-solid fa-pen-to-square"></i>Pengembalian</a>
+            </nav>
+        </aside>
+
+        <main class="main">
+
+            <header class="header">
+
+                <div class="header-information">
+                    <h2>Dashboard</h2>
+                    <p>Selamat Datang Di Smart-Lib</p>
+                </div>
+
+                <div class="calender">
+                    <i class="fa-solid fa-calendar"></i>
+                    <P id="tanggal-sekarang" >dd-mm-yyyy</P>
+                </div>
+
+            </header>
+
+            <section class="table-section">
+
+                <h3>Informasi Persputakaan</h3>
+                <div class="cards">
+
+                    <div class="card">
+                        <div class="card-icon merah"><i class="fa-solid fa-users"></i></div>
+                        
+                        <div class="card-info">
+                            <h3>Total Anggota</h3>
+                            <p id="total-anggota">0</p>
+                        </div>
+                    </div>
+    
+                    <div class="card">
+                        <div class="card-icon biru"><i class="fa-solid fa-book"></i></div>
+                        
+                        <div class="card-info">
+                            <h3>Total Buku</h3>
+                            <p id="total-buku">0</p>
+                        </div>
+                    </div>
+    
+                    <div class="card">
+                        <div class="card-icon hijau"><i class="fa-solid fa-print"></i></div>
+                        
+                        <div class="card-info">
+                            <h3>Total Peminjaman</h3>
+                            <p id="total-peminjaman">0</p>
+                        </div>
+                    </div>
+    
+                    <div class="card">
+                        <div class="card-icon kuning"><i class="fa-solid fa-pen-to-square"></i></div>
+                        
+                        <div class="card-info">
+                            <h3>Total Pengembalian</h3>
+                            <p id="total-pengembalian">0</p>
+                        </div>
+                    </div>
+                </div>
+            
+            </section>
+
+            <section class="report">
+                <div class="grafik">
+                    <div class="buku-populer">
+                        <p>Buku terpopuler</p>
+
+                        <div class="daftar-buku" id="daftar-buku">
+                            <p>Memuat data buku terpopuler...</p>
+                        </div>
+                    </div>
+                    
+                    <div class="grafik-aktivitas">
+                        <p>Grafik Aktifitas 6 Bulan Terakhir </p>
+                        <div class="grafik">
+                            <canvas id="grafik-transaksi"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="laporan-terbaru">
+                    <p>Aktivitas Terbaru</p>
+
+                    <table class="tabel-aktivitas">
+                            <thead>
+                                <tr>
+                                    <th>Aktivitas</th>
+                                    <th>Anggota</th>
+                                    <th>Buku</th>
+                                    <th>Tanggal</th>
+                                </tr>
+                            </thead>
+
+                            <tbody id="daftar-aktivitas">
+                                <tr>
+                                    <td colspan="4">Memuat aktivitas...</td>
+                                </tr>
+                            </tbody>
+                    </table>
+                </div>
+            </section>
+        
+        </main>
+    </div>
+
+    
+    <script src="script.js"></script>
+</body>
+</html>

@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart-Lib Loan</title>
+    <link rel="stylesheet" href="style.css">
+
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"
+    >
+    <script src="loan.js" defer></script>
+</head>
+<body>
+    
+    <div class="dashboard">
+    
+    <!-- Side Bar -->
+    <aside class="sidebar">
+            <h2 class="logo">
+                <i>SMARTLIB</i>
+            </h2>
+            <h3 class="teks-menu">Menu</h3>
+            <nav>
+                <a href="index.html" class="menu"><i class="fa-solid fa-house"></i>Dashboard</a>
+                <a href="book.html" class="menu"><i class="fa-solid fa-book"></i>Buku</a>
+                <a href="anggota.html" class="menu"><i class="fa-solid fa-users"></i>Anggota</a>
+                <a href="loan.html" class="menu-aktif"><i class="fa-solid fa-print"></i>Peminjaman</a>
+                <a href="return.html" class="menu"><i class="fa-solid fa-pen-to-square"></i>Pengembalian</a>
+            </nav>
+    </aside>
+
+    <!-- Isi Utama -->
+    <main class="main">
+
+        <!-- Header Halaman -->
+        <header class="header">
+
+            <div class="header-information">
+                
+                <h2>Peminjaman</h2>
+                <p>Halaman Peminjaman Buku</p>
+            </div>
+
+            <div class="calender">
+
+                <i class="fa-solid fa-calendar"></i>
+                <P id="tanggal-sekarang" >dd-mm-yyyy</P>
+            </div>
+        </header>
+
+        <div class="peminjaman-wrap">
+
+            <!-- Form Peminjaman -->
+            <section class="form-peminjaman">
+    
+                <!-- Logo -->
+                <div class="logo-peminjaman">
+                    <img src="/frontend/img/logobukusmartlib.png"
+                        alt="Logo SmartLib">
+                </div>
+    
+                <!-- Baris 1: Tombol Pencarian -->
+                <div class="line1">
+    
+                    <div class="cari-member">
+                        <button type="button" id="btn-cari-member">
+                            <i class="fa-solid fa-user-plus"></i>
+                            Cari Member
+                        </button>
+                    </div>
+    
+                    <div class="cari-buku">
+                        <button type="button" id="btn-cari-buku">
+                            <i class="fa-solid fa-book"></i>
+                            Cari Buku
+                        </button>
+                    </div>
+    
+                </div>
+    
+                <!-- Baris 2: Identitas Member dan Buku -->
+                <div class="line2">
+    
+                    <div class="identitas-member">
+                        <label>Identitas Member</label>
+    
+                        <div class="selected-member" id="selected-member">
+                            <div class="member-info">
+                                <strong id="nama-member">Belum dipilih</strong>
+                                <small id="nomor-member">-</small>
+                                <small id="status-member">Status -</small>
+                            </div>
+                        </div>
+                    </div>
+    
+                    <div class="identitas-buku">
+                        <label>Identitas Buku</label>
+    
+                        <div class="selected-book" id="selected-book">
+                            <div class="book-info">
+                                <strong id="judul-buku">Belum dipilih</strong>
+                                <small id="pengarang-buku">-</small>
+                                <small id="stok-buku">Stok: -</small>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    
+                </div>
+                
+                <!-- Baris 3: Tanggal Peminjaman -->
+                <div class="line3">
+                    
+                    <div class="identitas-peminjaman">
+                        <label for="tanggal-pinjam">
+                            Tanggal Peminjaman
+                        </label>
+                        
+                        <input type="date" id="tanggal-pinjam" readonly>
+                    </div>
+                    
+                    <div class="identitas-pengembalian">
+                        <label for="tanggal-kembali">
+                            Tanggal Pengembalian
+                        </label>
+                        
+                        <input type="date" id="tanggal-kembali" readonly>
+                    </div>
+                    
+                </div>
+                
+                <!-- Baris 4: Tombol Aksi -->
+                <div class="line4">
+                    
+                    <div class="btn-peminjaman">
+                        <button type="button" id="btn-buat-peminjaman">
+                            <i class="fa-solid fa-plus"></i>
+                            Buat Peminjaman
+                        </button>
+                    </div>
+                    
+                </div>
+
+                <!-- Modal Pilih Anggota -->
+                <div class="modal-overlay" id="modal-member">
+
+                    <div class="modal-member">
+
+                        <!-- Header Modal -->
+                        <div class="modal-header">
+                            <div>
+                                <h3>Pilih Anggota</h3>
+                                <p>Cari anggota yang akan melakukan peminjaman.</p>
+                            </div>
+
+                            <button type="button"
+                                    class="btn-close-modal"
+                                    id="tutup-modal-member">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+
+                        <!-- Pencarian -->
+                        <div class="search-member">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+
+                            <input
+                                type="text"
+                                id="input-cari-member"
+                                placeholder="Cari nomor atau nama anggota..."
+                            >
+                        </div>
+
+                        <!-- Tabel Anggota -->
+                        <div class="table-member-responsive">
+                            <table class="table-member">
+
+                                <thead>
+                                    <tr>
+                                        <th>Nomor Anggota</th>
+                                        <th>Nama Anggota</th>
+                                        <th>Status</th>
+                                        <th>Aksi</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody id="daftar-member">
+                                    <!-- Data anggota dari JavaScript -->
+                                </tbody>
+
+                            </table>
+                        </div>
+
+                        <!-- Footer dan Pagination -->
+                        <div class="modal-footer">
+
+                            <span id="info-pagination-member">
+                                Menampilkan 0 anggota
+                            </span>
+
+                            <div class="pagination-member">
+
+                                <div class="tombol-halaman-member">
+                                    <button type="button" id="btn-sebelumnya-member" disabled>
+                                        Prev
+                                    </button>
+    
+                                    <span id="nomor-halaman-member">1 / 1</span>
+    
+                                    <button type="button" id="btn-berikutnya-member" disabled>
+                                        Next
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <!-- Modal Pilih Buku -->
+                <div class="modal-overlay" id="modal-buku">
+
+                    <div class="modal-buku">
+
+                        <!-- Header Modal -->
+                        <div class="modal-header">
+                            <div>
+                                <h3>Pilih Buku</h3>
+                                <p>Cari buku yang akan dipinjam oleh anggota.</p>
+                            </div>
+
+                            <button type="button"
+                                    class="btn-close-modal"
+                                    id="tutup-modal-buku">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+
+                        <!-- Pencarian Buku -->
+                        <div class="search-buku">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+
+                            <input
+                                type="text"
+                                id="input-cari-buku"
+                                placeholder="Cari judul buku atau ISBN..."
+                                autocomplete="off"
+                            >
+                        </div>
+
+                        <!-- Tabel Buku -->
+                        <div class="table-buku-responsive">
+
+                            <table class="table-buku">
+
+                                <thead>
+                                    <tr>
+                                        <th>ISBN</th>
+                                        <th>Judul Buku</th>
+                                        <th>Pengarang</th>
+                                        <th>Stok</th>
+                                        <th>Aksi</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody id="daftar-buku-modal">
+                                    <!-- Data buku dari JavaScript -->
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+
+
+                        <!-- Footer dan Pagination -->
+                        <div class="modal-footer">
+
+                            <span id="info-pagination-buku">
+                                Menampilkan 0 buku
+                            </span>
+
+                            <div class="pagination-buku">
+
+                                <div class="tombol-halaman-buku">
+                                    <button type="button" id="btn-sebelumnya-buku" disabled>
+                                        Prev
+                                    </button>
+    
+                                    <span id="nomor-halaman-buku">1 / 1</span>
+    
+                                    <button type="button" id="btn-berikutnya-buku" disabled>
+                                        Next
+                                    </button>
+                                </div>
+                            </div>
+
+
+                        </div>
+
+                    </div>
+
+                </div>
+    
+            </section>
+    
+            <!-- Tabel Daftar Peminjaman -->
+            <section class="tabel-peminjaman">
+    
+                <header class="header-tabel">
+                    <h3>Daftar Peminjaman</h3>
+                    <p>Tabel transaksi peminjaman buku.</p>
+                </header>
+    
+                <!-- Area pencarian dan filter -->
+                <div class="kontrol-peminjaman">
+                    
+                    <i class="fa-solid fa-magnifying-glass"></i>
+
+                    <input
+                        type="text"
+                        id="cari-peminjaman"
+                        placeholder="Cari nama anggota atau judul buku..."
+                    >
+                    
+                    <div class="filter-peminjaman-wrap">
+
+                        <select id="filter-peminjaman">
+                            <option value="semua">Semua Status</option>
+                            <option value="Dipinjam">Dipinjam</option>
+                            <option value="Kembali">Kembali</option>
+                            <option value="Terlambat">Terlambat</option>
+                        </select>
+                    </div>
+    
+                </div>
+    
+                <!-- Tabel -->
+                <div class="table-responsive">
+    
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Anggota</th>
+                                <th>Buku</th>
+                                <th>Tanggal Pinjam</th>
+                                <th>Batas Kembali</th>
+                                <th>Status</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+    
+                        <tbody id="daftar-peminjaman">
+                            <!-- Data peminjaman dari JavaScript -->
+                        </tbody>
+                    </table>
+    
+                </div>
+
+                <div class="pagination-loan" id="pagination-loan">
+
+                    <div class="tombol-halaman-loan">
+                        <button type="button" id="btn-sebelumnya-loan" disabled>
+                            Prev
+                        </button>
+
+                        <span id="nomor-halaman-loan">1</span>
+
+                        <button type="button" id="btn-berikutnya-loan" disabled>
+                            Next
+                        </button>
+                    </div>
+                </div>
+    
+            </section>
+        </div>
+
+    </main>
