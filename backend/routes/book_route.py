@@ -143,16 +143,9 @@ def add_book():
     data = request.get_json(silent=True) or {}
 
     try:
-        daftar_buku = book_service.getAll()
-
-        id_baru = max(
-            (buku.id_buku for buku in daftar_buku),
-            default=0
-        ) + 1
-
-        # Membuat objek buku tanpa atribut pengarang
+        # Membuat objek buku tanpa atribut pengarang (id_buku diisi AUTO_INCREMENT MySQL)
         buku_baru = Book(
-            id_buku=id_baru,
+            id_buku=None,
             judul_buku=data["judul_buku"],
             isbn=data["isbn"],
             penerbit=data["penerbit"],
@@ -163,23 +156,25 @@ def add_book():
 
         # Membuat daftar pengarang secara terpisah
         daftar_pengarang = buat_daftar_pengarang(
-            id_baru,
+            None,
             data.get("pengarang", "")
         )
 
         # Memanggil Service untuk menyimpan buku dan pengarang
-        hasil = book_service.addBook(
+        hasil, pesan = book_service.addBook(
             buku_baru,
             daftar_pengarang
         )
 
         if not hasil:
             return jsonify({
-                "message": "Gagal menambahkan buku"
+                "success": False,
+                "message": pesan
             }), 400
 
         return jsonify({
-            "message": "Buku berhasil ditambahkan"
+                "success": True,
+                "message": pesan
         }), 201
 
     except (ValueError, KeyError, TypeError) as error:

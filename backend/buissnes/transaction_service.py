@@ -1,15 +1,20 @@
 from datetime import date
-from entities.peminjaman import Return
+
+from sqlalchemy.exc import SQLAlchemyError
+
+from database import get_db_session
+from entities.pengembalian import Return
 
 
 class TransactionService:
+    """Koordinator operasi lintas entitas dan transaksi SQLAlchemy."""
 
     def __init__(
         self,
         loan_service,
         return_service,
         book_service,
-        member_service
+        member_service,
     ):
         self.loan_service = loan_service
         self.return_service = return_service
@@ -22,11 +27,8 @@ class TransactionService:
         if book is None:
             return False, "Data buku tidak ditemukan."
 
-        daftar_loan = self.loan_service.getAll()
-
-        for loan in daftar_loan:
-            if loan.id_buku == id_buku:
-                return False, "Buku tidak dapat dihapus karena memiliki riwayat peminjaman."
+        if self.loan_service.getByBookId(id_buku):
+            return False, "Buku tidak dapat dihapus karena memiliki riwayat peminjaman."
 
         berhasil = self.book_service.deleteBook(id_buku)
 
@@ -41,11 +43,8 @@ class TransactionService:
         if member is None:
             return False, "Data anggota tidak ditemukan."
 
-        daftar_loan = self.loan_service.getAll()
-
-        for loan in daftar_loan:
-            if loan.id_anggota == id_anggota:
-                return False, "Anggota tidak dapat dihapus karena memiliki riwayat peminjaman."
+        if self.loan_service.getByMemberId(id_anggota):
+            return False, "Anggota tidak dapat dihapus karena memiliki riwayat peminjaman."
 
         berhasil = self.member_service.deleteMember(id_anggota)
 
@@ -56,7 +55,6 @@ class TransactionService:
 
     def addLoan(self, loan):
         member = self.member_service.getById(loan.id_anggota)
-
         if member is None:
             return False, "Anggota tidak ditemukan."
 
@@ -64,7 +62,6 @@ class TransactionService:
             return False, "Anggota tidak aktif dan tidak dapat melakukan peminjaman."
 
         book = self.book_service.getById(loan.id_buku)
-
         if book is None:
             return False, "Buku tidak ditemukan."
 
@@ -75,59 +72,71 @@ class TransactionService:
         tanggal_batas = date.fromisoformat(str(loan.tanggal_batas_kembali))
 
         if tanggal_pinjam != date.today():
-            return  False, "Tanggal peminjaman harus hari ini."
+            return False, "Tanggal peminjaman harus hari ini."
 
         if (tanggal_batas - tanggal_pinjam).days != 7:
             return False, "Batas pengembalian harus 7 hari setelah peminjaman."
 
         loan.status_peminjaman = "Dipinjam"
 
-        if not self.loan_service.addLoan(loan):
-            return False, "Gagal menyimpan data peminjaman."
+        # Insert peminjaman & kurangi stok buku dalam satu transaksi atomik
+        try:
+            with get_db_session() as session:
+                buku_db = self.book_service.getById(loan.id_buku, session=session)
+                stok_awal = buku_db.stok_tersedia
 
-        if not self.book_service.kurangiStok(loan.id_buku):
-            self.loan_service.deleteLoan(loan.id_peminjaman)
-            return False, "Gagal mengurangi stok buku. Peminjaman dibatalkan."
+                if not self.loan_service.addLoan(loan, session=session):
+                    raise ValueError("Gagal menyimpan data peminjaman.")
 
-        return True, "Peminjaman berhasil ditambahkan."
+                # Cek apakah ada trigger MySQL yang sudah mengurangi stok setelah insert peminjaman
+                session.refresh(buku_db)
+                sudah_dikurangi_trigger = buku_db.stok_tersedia == stok_awal - 1
+
+                if not sudah_dikurangi_trigger:
+                    if not self.book_service.kurangiStok(loan.id_buku, session=session):
+                        raise ValueError(
+                            "Gagal mengurangi stok buku. Peminjaman dibatalkan."
+                        )
+
+            return True, "Peminjaman berhasil ditambahkan."
+        except ValueError as error:
+            return False, str(error)
+        except SQLAlchemyError as error:
+            return False, f"Terjadi kesalahan database saat memproses peminjaman: {error}"
 
     def deleteLoan(self, id_peminjaman):
-        loan = self.loan_service.getById(id_peminjaman)
+        try:
+            with get_db_session() as session:
+                loan = self.loan_service.getById(id_peminjaman, session=session)
+                if loan is None:
+                    return "Data peminjaman tidak ditemukan."
 
-        if loan is None:
-            return "Data peminjaman tidak ditemukan."
+                pengembalian = self.return_service.getByLoanId(
+                    id_peminjaman, session=session
+                )
 
-        pengembalian = self.return_service.getByLoanId(id_peminjaman)
-        stok_ditambah = False
+                if loan.status_peminjaman in ["Dipinjam", "Terlambat"]:
+                    buku_db = self.book_service.getById(loan.id_buku, session=session)
+                    if buku_db is not None and buku_db.stok_tersedia < buku_db.jumlah_salinan:
+                        if not self.book_service.tambahStok(loan.id_buku, session=session):
+                            raise ValueError("Gagal mengembalikan stok buku.")
 
-        if loan.status_peminjaman in ["Dipinjam", "Terlambat"]:
-            if not self.book_service.tambahStok(loan.id_buku):
-                return "Gagal mengembalikan stok buku."
+                if pengembalian is not None:
+                    if not self.return_service.deleteReturn(
+                        pengembalian.id_pengembalian, session=session
+                    ):
+                        raise ValueError("Gagal menghapus data pengembalian.")
 
-            stok_ditambah = True
+                if not self.loan_service.deleteLoan(id_peminjaman, session=session):
+                    raise ValueError("Gagal menghapus data peminjaman.")
 
-        if pengembalian is not None:
-            if not self.return_service.deleteReturn(
-                pengembalian.id_pengembalian
-            ):
-                if stok_ditambah:
-                    self.book_service.kurangiStok(loan.id_buku)
-
-                return "Gagal menghapus data pengembalian."
-
-        if not self.loan_service.deleteLoan(id_peminjaman):
-            if pengembalian is not None:
-                self.return_service.addReturn(pengembalian)
-
-            if stok_ditambah:
-                self.book_service.kurangiStok(loan.id_buku)
-
-            return "Gagal menghapus data peminjaman."
-
-        return "Peminjaman berhasil dihapus."
+            return "Peminjaman berhasil dihapus."
+        except ValueError as error:
+            return str(error)
+        except SQLAlchemyError as error:
+            return f"Terjadi kesalahan database saat menghapus peminjaman: {error}"
 
     def addReturn(self, id_peminjaman, tanggal_kembali_aktual, status_pembayaran):
-
         loan = self.loan_service.getById(id_peminjaman)
 
         if loan is None:
@@ -140,19 +149,15 @@ class TransactionService:
             return False, "Peminjaman ini sudah memiliki data pengembalian."
 
         try:
-            tanggal_aktual = date.fromisoformat(
-                str(tanggal_kembali_aktual)
-            )
-
+            tanggal_aktual = date.fromisoformat(str(tanggal_kembali_aktual))
             if tanggal_aktual > date.today():
                 return False, "Tanggal pengembalian tidak boleh melebihi hari ini."
-
         except (ValueError, TypeError):
             return False, "Format tanggal pengembalian tidak valid."
 
         hasil_denda = self.hitungDenda(
             loan.tanggal_batas_kembali,
-            tanggal_aktual
+            tanggal_aktual,
         )
 
         jumlah_hari_terlambat = hasil_denda["jumlah_hari_terlambat"]
@@ -161,197 +166,132 @@ class TransactionService:
         if denda_terlambat == 0:
             status_pembayaran = "Lunas"
 
-        daftar_return = self.return_service.getAll()
-
-        id_pengembalian = max(
-            [item.id_pengembalian for item in daftar_return],
-            default=0
-        ) + 1
-
         pengembalian = Return(
-            id_pengembalian,
-            id_peminjaman,
-            tanggal_aktual.isoformat(),
-            jumlah_hari_terlambat,
-            denda_terlambat,
-            status_pembayaran
+            id_pengembalian=None,
+            id_peminjaman=id_peminjaman,
+            tanggal_kembali_aktual=tanggal_aktual,
+            jumlah_hari_terlambat=jumlah_hari_terlambat,
+            denda_terlambat=denda_terlambat,
+            status_pembayaran_denda=status_pembayaran,
         )
 
-        if not self.return_service.addReturn(pengembalian):
-            return "Gagal menyimpan data pengembalian."
+        # Simpan pengembalian, perbarui status peminjaman, dan pulihkan stok dalam 1 transaksi
+        try:
+            with get_db_session() as session:
+                buku_db = self.book_service.getById(loan.id_buku, session=session)
+                if buku_db is None:
+                    raise ValueError("Data buku terkait peminjaman tidak ditemukan.")
 
-        status_awal = loan.status_peminjaman
+                stok_awal = buku_db.stok_tersedia
 
-        if not self.loan_service.updateStatus(id_peminjaman, "Kembali"):
-            self.return_service.deleteReturn(id_pengembalian)
-            return "Gagal memperbarui status peminjaman."
+                if not self.return_service.addReturn(pengembalian, session=session):
+                    raise ValueError("Gagal menyimpan data pengembalian.")
 
-        if not self.book_service.tambahStok(loan.id_buku):
+                if not self.loan_service.updateStatus(
+                    id_peminjaman, "Kembali", session=session
+                ):
+                    raise ValueError("Gagal memperbarui status peminjaman.")
 
-            rollback_status = self.loan_service.updateStatus(
-                id_peminjaman,
-                status_awal
-            )
+                # Refresh objek ORM buku untuk mengecek apakah trigger MySQL sudah menambah stok
+                session.refresh(buku_db)
+                sudah_ditambah_trigger = buku_db.stok_tersedia == stok_awal + 1
 
-            rollback_return = self.return_service.deleteReturn(
-                id_pengembalian
-            )
+                if not sudah_ditambah_trigger:
+                    if stok_awal >= buku_db.jumlah_salinan:
+                        raise ValueError(
+                            f"Stok tersedia buku '{buku_db.judul_buku}' sudah penuh "
+                            f"({buku_db.stok_tersedia}/{buku_db.jumlah_salinan}). "
+                            "Pastikan stok buku sudah berkurang saat peminjaman dibuat."
+                        )
 
-            if not rollback_status or not rollback_return:
-                return "Pengembalian gagal dan proses rollback tidak sepenuhnya berhasil."
+                    if not self.book_service.tambahStok(loan.id_buku, session=session):
+                        raise ValueError(
+                            "Gagal menambahkan stok buku. Seluruh perubahan berhasil dibatalkan."
+                        )
 
-            return "Gagal menambahkan stok buku. Seluruh perubahan berhasil dibatalkan."
-
-        return True, "Pengembalian berhasil dicatat."
+            return True, "Pengembalian berhasil dicatat."
+        except ValueError as error:
+            return False, str(error)
+        except SQLAlchemyError as error:
+            return False, f"Terjadi kesalahan database saat mencatat pengembalian: {error}"
 
     def hitungDenda(self, tanggal_batas_kembali, tanggal_kembali_aktual):
+        tanggal_batas = date.fromisoformat(str(tanggal_batas_kembali))
+        tanggal_aktual = date.fromisoformat(str(tanggal_kembali_aktual))
 
-        tanggal_batas = date.fromisoformat(
-            str(tanggal_batas_kembali)
-        )
-
-        tanggal_aktual = date.fromisoformat(
-            str(tanggal_kembali_aktual)
-        )
-
-        jumlah_hari_terlambat = max(
-            0,
-            (tanggal_aktual - tanggal_batas).days
-        )
-
+        jumlah_hari_terlambat = max(0, (tanggal_aktual - tanggal_batas).days)
         denda_terlambat = jumlah_hari_terlambat * 1000
 
         return {
             "jumlah_hari_terlambat": jumlah_hari_terlambat,
-            "denda_terlambat": denda_terlambat
+            "denda_terlambat": denda_terlambat,
         }
 
     def deleteReturn(self, id_pengembalian):
-        pengembalian = self.return_service.getById(id_pengembalian)
+        try:
+            with get_db_session() as session:
+                pengembalian = self.return_service.getById(
+                    id_pengembalian, session=session
+                )
+                if pengembalian is None:
+                    return False, "Data pengembalian tidak ditemukan."
 
-        if pengembalian is None:
-            return "Data pengembalian tidak ditemukan."
+                loan = self.loan_service.getById(
+                    pengembalian.id_peminjaman, session=session
+                )
+                if loan is None:
+                    return False, "Data peminjaman tidak ditemukan."
 
-        loan = self.loan_service.getById(
-            pengembalian.id_peminjaman
-        )
+                if loan.status_peminjaman != "Kembali":
+                    return (
+                        False,
+                        "Status peminjaman tidak valid untuk penghapusan pengembalian.",
+                    )
 
-        if loan is None:
-            return "Data peminjaman tidak ditemukan."
+                today = date.today()
+                tanggal_batas = date.fromisoformat(str(loan.tanggal_batas_kembali))
+                status_sebelumnya = (
+                    "Terlambat" if today > tanggal_batas else "Dipinjam"
+                )
 
-        status_awal = loan.status_peminjaman
+                buku_db = self.book_service.getById(loan.id_buku, session=session)
+                stok_awal = buku_db.stok_tersedia
 
-        if status_awal != "Kembali":
-            return "Status peminjaman tidak valid untuk penghapusan pengembalian."
+                if not self.return_service.deleteReturn(
+                    id_pengembalian, session=session
+                ):
+                    raise ValueError("Gagal menghapus data pengembalian.")
 
-        today = date.today()
-        tanggal_batas = date.fromisoformat(
-            str(loan.tanggal_batas_kembali)
-        )
+                if not self.loan_service.updateStatus(
+                    loan.id_peminjaman, status_sebelumnya, session=session
+                ):
+                    raise ValueError(
+                        "Gagal memperbarui status peminjaman. Seluruh perubahan berhasil dibatalkan."
+                    )
 
-        status_sebelumnya = (
-            "Terlambat" if today > tanggal_batas else "Dipinjam"
-        )
+                session.refresh(buku_db)
+                sudah_dikurangi_trigger = buku_db.stok_tersedia == stok_awal - 1
 
-        if not self.book_service.kurangiStok(loan.id_buku):
-            return "Gagal mengurangi stok buku."
+                if not sudah_dikurangi_trigger:
+                    if not self.book_service.kurangiStok(loan.id_buku, session=session):
+                        raise ValueError("Gagal mengurangi stok buku.")
 
-        if not self.return_service.deleteReturn(id_pengembalian):
-            rollback_stok = self.book_service.tambahStok(loan.id_buku)
-
-            if not rollback_stok:
-                return "Penghapusan gagal dan rollback stok tidak berhasil."
-
-            return "Gagal menghapus data pengembalian."
-
-        if not self.loan_service.updateStatus(
-            loan.id_peminjaman,
-            status_sebelumnya
-        ):
-            rollback_return = self.return_service.addReturn(pengembalian)
-            rollback_stok = self.book_service.tambahStok(loan.id_buku)
-
-            if not rollback_return or not rollback_stok:
-                return "Penghapusan gagal dan rollback tidak sepenuhnya berhasil."
-
-            return "Gagal memperbarui status peminjaman. Seluruh perubahan berhasil dibatalkan."
-
-        return "Data pengembalian berhasil dihapus."
-
-    def getAllReturn(self):
-
-        daftar_pengembalian = self.return_service.getAll()
-        daftar_peminjaman = self.loan_service.getAll()
-        daftar_anggota = self.member_service.getAll()
-        daftar_buku = self.book_service.getAll()
-
-        hasil = []
-
-        for pengembalian in daftar_pengembalian:
-
-            peminjaman = next(
-                (p for p in daftar_peminjaman
-                if p.id_peminjaman == pengembalian.id_peminjaman),
-                None
-            )
-
-            if peminjaman is None:
-                continue
-
-            anggota = next(
-                (a for a in daftar_anggota
-                if a.id_anggota == peminjaman.id_anggota),
-                None
-            )
-
-            buku = next(
-                (b for b in daftar_buku
-                if b.id_buku == peminjaman.id_buku),
-                None
-            )
-
-            hasil.append({
-                "id_pengembalian": pengembalian.id_pengembalian,
-                "id_peminjaman": pengembalian.id_peminjaman,
-                "id_anggota": peminjaman.id_anggota,
-                "nama_anggota": anggota.nama_anggota if anggota else "-",
-                "judul_buku": buku.judul_buku if buku else "-",
-                "tanggal_kembali_aktual": str(pengembalian.tanggal_kembali_aktual),
-                "jumlah_hari_terlambat": pengembalian.jumlah_hari_terlambat,
-                "denda_terlambat": pengembalian.denda_terlambat,
-                "status_pembayaran_denda": pengembalian.status_pembayaran_denda
-            })
-
-        return hasil
+            return True, "Data pengembalian berhasil dihapus."
+        except ValueError as error:
+            return False, str(error)
+        except SQLAlchemyError as error:
+            return False, f"Terjadi kesalahan database saat menghapus pengembalian: {error}"
 
     def getAllActiveLoan(self):
-
         daftar_peminjaman = self.loan_service.getAll()
-        daftar_anggota = self.member_service.getAll()
-        daftar_buku = self.book_service.getAll()
 
         hasil = []
-
         for peminjaman in daftar_peminjaman:
-
             if peminjaman.status_peminjaman not in ["Dipinjam", "Terlambat"]:
                 continue
 
-            anggota = next(
-                (
-                    a for a in daftar_anggota
-                    if a.id_anggota == peminjaman.id_anggota
-                ),
-                None
-            )
-
-            buku = next(
-                (
-                    b for b in daftar_buku
-                    if b.id_buku == peminjaman.id_buku
-                ),
-                None
-            )
+            anggota = peminjaman.member
+            buku = peminjaman.book
 
             hasil.append({
                 "id_peminjaman": peminjaman.id_peminjaman,
@@ -363,181 +303,98 @@ class TransactionService:
                 "judul_buku": buku.judul_buku if buku else "-",
                 "tanggal_pinjam": str(peminjaman.tanggal_pinjam),
                 "tanggal_batas_kembali": str(peminjaman.tanggal_batas_kembali),
-                "status_peminjaman": peminjaman.status_peminjaman
+                "status_peminjaman": peminjaman.status_peminjaman,
             })
 
         return hasil
 
     def getAllReturn(self):
-
         daftar_pengembalian = self.return_service.getAll()
-        daftar_peminjaman = self.loan_service.getAll()
-        daftar_anggota = self.member_service.getAll()
-        daftar_buku = self.book_service.getAll()
 
         hasil = []
-
         for pengembalian in daftar_pengembalian:
-
-            peminjaman = next(
-                (
-                    p for p in daftar_peminjaman
-                    if p.id_peminjaman == pengembalian.id_peminjaman
-                ),
-                None
-            )
-
+            peminjaman = pengembalian.loan
             if peminjaman is None:
                 continue
 
-            anggota = next(
-                (
-                    a for a in daftar_anggota
-                    if a.id_anggota == peminjaman.id_anggota
-                ),
-                None
-            )
-
-            buku = next(
-                (
-                    b for b in daftar_buku
-                    if b.id_buku == peminjaman.id_buku
-                ),
-                None
-            )
+            anggota = peminjaman.member
+            buku = peminjaman.book
 
             hasil.append({
                 "id_pengembalian": pengembalian.id_pengembalian,
                 "id_peminjaman": pengembalian.id_peminjaman,
+                "id_anggota": peminjaman.id_anggota,
                 "nama_anggota": anggota.nama_anggota if anggota else "-",
                 "judul_buku": buku.judul_buku if buku else "-",
                 "tanggal_kembali_aktual": str(pengembalian.tanggal_kembali_aktual),
                 "jumlah_hari_terlambat": pengembalian.jumlah_hari_terlambat,
-                "denda_terlambat": pengembalian.denda_terlambat,
-                "status_pembayaran_denda": pengembalian.status_pembayaran_denda
+                "denda_terlambat": float(pengembalian.denda_terlambat),
+                "status_pembayaran_denda": pengembalian.status_pembayaran_denda,
             })
 
         return hasil
 
     def getBukuTerpopuler(self, limit=3):
-
-        daftar_populer = self.loan_service.getBukuTerpopuler(limit)
-
-        hasil = []
-
-        for item in daftar_populer:
-
-            id_buku = item[0]
-            jumlah_dipinjam = item[1]
-
-            buku = self.book_service.getById(id_buku)
-
-            if buku is None:
-                continue
-            
-            data = {
-                "id_buku": buku.id_buku,
-                "judul_buku": buku.judul_buku,
-                "jumlah_dipinjam": jumlah_dipinjam
-            }
-
-            hasil.append(data)
+        with get_db_session() as session:
+            daftar_populer = self.loan_service.getBukuTerpopuler(
+                limit, session=session
+            )
+            hasil = []
+            for id_buku, jumlah_dipinjam in daftar_populer:
+                buku = self.book_service.getById(id_buku, session=session)
+                if buku is None:
+                    continue
+                hasil.append({
+                    "id_buku": buku.id_buku,
+                    "judul_buku": buku.judul_buku,
+                    "jumlah_dipinjam": jumlah_dipinjam,
+                })
 
         return hasil
 
     def getAktivitasTerbaru(self, limit=8):
+        with get_db_session() as session:
+            daftar_peminjaman = self.loan_service.getAll(session=session)
+            daftar_pengembalian = self.return_service.getAll(session=session)
 
         hasil = []
-
-        daftar_peminjaman = self.loan_service.getAll()
-
-        daftar_anggota = self.member_service.getAll()
-        daftar_buku = self.book_service.getAll()
-
-        daftar_pengembalian = self.return_service.getAll()
-
         for peminjaman in daftar_peminjaman:
-
-            anggota = next(
-                (
-                    a for a in daftar_anggota
-                    if a.id_anggota == peminjaman.id_anggota
-                ),
-                None
-            )
-
-            buku = next(
-                (
-                    b for b in daftar_buku
-                    if b.id_buku == peminjaman.id_buku
-                ),
-                None
-            )
-
+            anggota = peminjaman.member
+            buku = peminjaman.book
             hasil.append({
                 "jenis_aktivitas": "Peminjaman",
                 "nama_anggota": anggota.nama_anggota if anggota else "-",
                 "judul_buku": buku.judul_buku if buku else "-",
-                "tanggal_aktivitas": str(peminjaman.tanggal_pinjam)
+                "tanggal_aktivitas": str(peminjaman.tanggal_pinjam),
             })
 
         for pengembalian in daftar_pengembalian:
-
-            peminjaman = self.loan_service.getById(
-                pengembalian.id_peminjaman
-            )
-
+            peminjaman = pengembalian.loan
             if peminjaman is None:
                 continue
-
-            anggota = next(
-                (
-                    a for a in daftar_anggota
-                    if a.id_anggota == peminjaman.id_anggota
-                ),
-                None
-            )
-
-            buku = next(
-                (
-                    b for b in daftar_buku
-                    if b.id_buku == peminjaman.id_buku
-                ),
-                None
-            )
-
+            anggota = peminjaman.member
+            buku = peminjaman.book
             hasil.append({
                 "jenis_aktivitas": "Pengembalian",
                 "nama_anggota": anggota.nama_anggota if anggota else "-",
                 "judul_buku": buku.judul_buku if buku else "-",
-                "tanggal_aktivitas": str(
-                    pengembalian.tanggal_kembali_aktual
-                )
+                "tanggal_aktivitas": str(pengembalian.tanggal_kembali_aktual),
             })
 
         hasil.sort(
             key=lambda item: item["tanggal_aktivitas"],
-            reverse=True
+            reverse=True,
         )
-
-        # 7. Mengambil sejumlah aktivitas sesuai limit
         return hasil[:limit]
 
-
     def getStatistikBulanan(self):
-
-        # 1. Mengambil tanggal sekarang
         sekarang = date.today()
-
         hasil = []
 
-        # 2. Mengambil 6 bulan terakhir
         for i in range(5, -1, -1):
-
             bulan = sekarang.month - i
             tahun = sekarang.year
 
-            # Jika bulan melewati Januari tahun sebelumnya
             while bulan <= 0:
                 bulan += 12
                 tahun -= 1
@@ -547,53 +404,32 @@ class TransactionService:
                 "tahun": tahun,
                 "nama_bulan": date(tahun, bulan, 1).strftime("%b"),
                 "peminjaman": 0,
-                "pengembalian": 0
+                "pengembalian": 0,
             })
 
-        # 3. Mengambil data transaksi
-        daftar_peminjaman = self.loan_service.getAll()
-        daftar_pengembalian = self.return_service.getAll()
+        with get_db_session() as session:
+            daftar_peminjaman = self.loan_service.getAll(session=session)
+            daftar_pengembalian = self.return_service.getAll(session=session)
 
-        # 4. Menghitung peminjaman
         for peminjaman in daftar_peminjaman:
-
-            tanggal = date.fromisoformat(
-                str(peminjaman.tanggal_pinjam)
-            )
-
+            tanggal = date.fromisoformat(str(peminjaman.tanggal_pinjam))
             for data in hasil:
-                if (
-                    tanggal.month == data["bulan"]
-                    and tanggal.year == data["tahun"]
-                ):
+                if tanggal.month == data["bulan"] and tanggal.year == data["tahun"]:
                     data["peminjaman"] += 1
                     break
 
-        # 5. Menghitung pengembalian
         for pengembalian in daftar_pengembalian:
-
-            tanggal = date.fromisoformat(
-                str(pengembalian.tanggal_kembali_aktual)
-            )
-
+            tanggal = date.fromisoformat(str(pengembalian.tanggal_kembali_aktual))
             for data in hasil:
-                if (
-                    tanggal.month == data["bulan"]
-                    and tanggal.year == data["tahun"]
-                ):
+                if tanggal.month == data["bulan"] and tanggal.year == data["tahun"]:
                     data["pengembalian"] += 1
                     break
 
-        # 6. Membentuk hasil akhir
         return {
             "bulan": [
                 data["nama_bulan"] + " " + str(data["tahun"])
                 for data in hasil
             ],
-            "peminjaman": [
-                data["peminjaman"] for data in hasil
-            ],
-            "pengembalian": [
-                data["pengembalian"] for data in hasil
-            ]
+            "peminjaman": [data["peminjaman"] for data in hasil],
+            "pengembalian": [data["pengembalian"] for data in hasil],
         }

@@ -1,137 +1,188 @@
+from sqlalchemy import desc, func, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import joinedload
+
+from database import get_db_session
 from entities.loan import Loan
 
+
 class loanDAL:
+    """Data Access Layer untuk entitas Loan menggunakan SQLAlchemy ORM."""
 
-    def __init__(self):
+    def get_all_loans(self, session=None):
+        """Mengambil seluruh data peminjaman beserta relasi member dan book."""
+        stmt = (
+            select(Loan)
+            .options(joinedload(Loan.member), joinedload(Loan.book))
+            .order_by(Loan.id_peminjaman)
+        )
 
-        self._database_mock = [
-                # JULI 2026
-                (1, 1, 1, "2026-07-02", "2026-07-09", "Kembali"),
-                (2, 2, 2, "2026-07-10", "2026-07-17", "Kembali"),
+        if session is not None:
+            return list(session.scalars(stmt).all())
 
-                # AGUSTUS 2026
-                (3, 3, 3, "2026-08-03", "2026-08-10", "Kembali"),
-                (4, 4, 4, "2026-08-15", "2026-08-22", "Kembali"),
+        with get_db_session() as db:
+            return list(db.scalars(stmt).all())
 
-                # SEPTEMBER 2026
-                (5, 5, 5, "2026-09-01", "2026-09-08", "Kembali"),
-                (6, 6, 6, "2026-09-12", "2026-09-19", "Kembali"),
+    def get_loan_by_id(self, id_peminjaman, session=None):
+        """Mengambil satu peminjaman berdasarkan primary key id_peminjaman."""
+        if session is not None:
+            return session.get(Loan, id_peminjaman)
 
-                # OKTOBER 2026
-                (7, 2, 1, "2026-10-01", "2026-10-08", "Kembali"),
-                (8, 3, 2, "2026-10-15", "2026-10-22", "Kembali"),
+        with get_db_session() as db:
+            return db.get(Loan, id_peminjaman)
 
-                # NOVEMBER 2026
-                (9, 4, 6, "2026-11-01", "2026-11-08", "Kembali"),
-                (10, 5, 7, "2026-11-10", "2026-11-17", "Kembali"),
-                (11, 3, 4, "2026-11-20", "2026-11-27", "Terlambat"),
-                (12, 4, 5, "2026-11-25", "2026-12-02", "Terlambat"),
+    def get_loans_by_member(self, id_anggota, session=None):
+        """Mengambil seluruh riwayat peminjaman milik anggota tertentu."""
+        stmt = (
+            select(Loan)
+            .where(Loan.id_anggota == id_anggota)
+            .order_by(Loan.id_peminjaman)
+        )
 
-                # DESEMBER 2026
-                (13, 2, 1, "2026-12-01", "2026-12-08", "Dipinjam"),
-                (14, 5, 2, "2026-12-03", "2026-12-10", "Dipinjam"),
-                (15, 6, 3, "2026-12-04", "2026-12-11", "Dipinjam"),
-        ]
+        if session is not None:
+            return list(session.scalars(stmt).all())
 
-    def getAll(self):
+        with get_db_session() as db:
+            return list(db.scalars(stmt).all())
 
-        daftar_loan = []
+    def get_loans_by_book(self, id_buku, session=None):
+        """Mengambil seluruh riwayat peminjaman untuk buku tertentu."""
+        stmt = (
+            select(Loan)
+            .where(Loan.id_buku == id_buku)
+            .order_by(Loan.id_peminjaman)
+        )
 
-        for row in self._database_mock:
+        if session is not None:
+            return list(session.scalars(stmt).all())
 
-            loan = Loan(
-                id_peminjaman = row[0],
-                id_anggota = row[1],
-                id_buku = row[2],
-                tanggal_pinjam = row[3],
-                tanggal_batas_kembali = row[4],
-                status_peminjaman = row[5]
-            )
+        with get_db_session() as db:
+            return list(db.scalars(stmt).all())
 
-            daftar_loan.append(loan)
-
-        return daftar_loan
-
-    def getById(self, id_peminjaman):
-
-        for row in self._database_mock:
-            if(row[0] == id_peminjaman):
-                return Loan(*row)
-
-        return None
-
-    def addLoan(self, loan):
-        try:
-            data_loan = (
-                loan.id_peminjaman,
-                loan.id_anggota,
-                loan.id_buku,
-                loan.tanggal_pinjam,
-                loan.tanggal_batas_kembali,
-                loan.status_peminjaman,
-            )
-
-            self._database_mock.append(data_loan)
-
+    def add_loan(self, loan, session=None):
+        """Menambahkan record peminjaman baru ke database."""
+        if session is not None:
+            session.add(loan)
+            session.flush()
             return True
 
-        except Exception as error:
+        try:
+            with get_db_session() as db:
+                db.add(loan)
+                db.flush()
+            return True
+        except SQLAlchemyError as error:
             print("Gagal menambahkan peminjaman:", error)
             return False
 
-    def updateStatus(self, id_peminjaman, status_baru):
-
-        for index, row in enumerate(self._database_mock):
-            if row[0] == id_peminjaman:
-
-                data_baru = (
-                    row[0],
-                    row[1],
-                    row[2],
-                    row[3],
-                    row[4],
-                    status_baru
-                )
-
-                self._database_mock[index] = data_baru
-                return True
-
-        return False
-
-    def deleteLoan(self, id_loan):
-
-        for i, row in enumerate(self._database_mock): 
-
-            if row[0] == id_loan:
-                del self._database_mock[i]
-
-                return True
-
-        return False
-
-    def getTotal(self):
-        
-        return len(self._database_mock)
-
-    def getBukuTerpopuler(self, limit=3):
-
-        jumlah_peminjaman = {}
-
-        # Menghitung jumlah peminjaman setiap buku
-        for row in self._database_mock:
-
-            id_buku = row[2]
-
-            if id_buku not in jumlah_peminjaman:
-                jumlah_peminjaman[id_buku] = 0
-
-            jumlah_peminjaman[id_buku] += 1
-
-        # Mengurutkan berdasarkan jumlah peminjaman terbanyak
-        daftar_populer = sorted(
-            jumlah_peminjaman.items(),
-            key=lambda item: item[1],
-            reverse=True
+    def update_loan(self, id_peminjaman, data, session=None):
+        """Memperbarui record peminjaman berdasarkan id_peminjaman (Loan atau dict)."""
+        fields = (
+            "id_anggota",
+            "id_buku",
+            "tanggal_pinjam",
+            "tanggal_batas_kembali",
+            "status_peminjaman",
         )
 
-        return daftar_populer[:limit]
+        def _apply_update(db):
+            loan = db.get(Loan, id_peminjaman)
+            if loan is None:
+                return False
+
+            for field in fields:
+                if isinstance(data, dict):
+                    if field in data:
+                        setattr(loan, field, data[field])
+                else:
+                    setattr(loan, field, getattr(data, field))
+            db.flush()
+            return True
+
+        if session is not None:
+            return _apply_update(session)
+
+        try:
+            with get_db_session() as db:
+                return _apply_update(db)
+        except SQLAlchemyError as error:
+            print("Gagal memperbarui peminjaman:", error)
+            return False
+
+    def update_status(self, id_peminjaman, status_baru, session=None):
+        """Memperbarui kolom status_peminjaman saja."""
+        return self.update_loan(
+            id_peminjaman,
+            {"status_peminjaman": status_baru},
+            session=session,
+        )
+
+    def delete_loan(self, id_peminjaman, session=None):
+        """Menghapus record peminjaman berdasarkan id_peminjaman."""
+        def _apply_delete(db):
+            loan = db.get(Loan, id_peminjaman)
+            if loan is None:
+                return False
+            db.delete(loan)
+            db.flush()
+            return True
+
+        if session is not None:
+            return _apply_delete(session)
+
+        try:
+            with get_db_session() as db:
+                return _apply_delete(db)
+        except SQLAlchemyError as error:
+            print("Gagal menghapus peminjaman:", error)
+            return False
+
+    def get_total(self, session=None):
+        """Menghitung total record peminjaman di database."""
+        stmt = select(func.count(Loan.id_peminjaman))
+
+        if session is not None:
+            return session.scalar(stmt) or 0
+
+        with get_db_session() as db:
+            return db.scalar(stmt) or 0
+
+    def get_popular_books(self, limit=3, session=None):
+        """Mengambil daftar (id_buku, jumlah_dipinjam) terpopuler dengan GROUP BY."""
+        stmt = (
+            select(
+                Loan.id_buku,
+                func.count(Loan.id_peminjaman).label("jumlah_dipinjam"),
+            )
+            .group_by(Loan.id_buku)
+            .order_by(desc("jumlah_dipinjam"))
+            .limit(limit)
+        )
+
+        if session is not None:
+            return [(row[0], row[1]) for row in session.execute(stmt).all()]
+
+        with get_db_session() as db:
+            return [(row[0], row[1]) for row in db.execute(stmt).all()]
+
+    # Alias kompatibilitas dengan pemanggilan metode lama di Business Logic
+    def getAll(self, session=None):
+        return self.get_all_loans(session=session)
+
+    def getById(self, id_peminjaman, session=None):
+        return self.get_loan_by_id(id_peminjaman, session=session)
+
+    def addLoan(self, loan, session=None):
+        return self.add_loan(loan, session=session)
+
+    def updateStatus(self, id_peminjaman, status_baru, session=None):
+        return self.update_status(id_peminjaman, status_baru, session=session)
+
+    def deleteLoan(self, id_loan, session=None):
+        return self.delete_loan(id_loan, session=session)
+
+    def getTotal(self, session=None):
+        return self.get_total(session=session)
+
+    def getBukuTerpopuler(self, limit=3, session=None):
+        return self.get_popular_books(limit=limit, session=session)

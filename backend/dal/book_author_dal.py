@@ -1,72 +1,84 @@
+from sqlalchemy import delete, select
+from sqlalchemy.exc import SQLAlchemyError
+
+from database import get_db_session
 from entities.book_author import BookAuthor
 
+
 class bookAuthorDAL:
+    """Data Access Layer untuk entitas BookAuthor menggunakan SQLAlchemy ORM."""
 
-    def __init__(self):
+    def getByBookId(self, id_buku, session=None):
+        """Mengambil semua pengarang berdasarkan ID buku."""
+        stmt = select(BookAuthor).where(BookAuthor.id_buku == id_buku)
 
-        self._database_mock = [
-            (1, "Andrea"),
-            (1, "Rusdi"),
-            (1, "Mas Gatot"),
-            (2, "Henry"),
-            (3, "James"),
-            (3, "Tere Liye"),
-            (4, "Pididi"),
-            (5, "Fery Irwandi"),
-            (6, "James"),
-            (7, "Tere Liye")
-        ]
+        if session is not None:
+            return list(session.scalars(stmt).all())
 
-    # Mengambil semua pengarang berdasarkan ID buku
-    def getByBookId(self, id_buku):
+        with get_db_session() as db:
+            return list(db.scalars(stmt).all())
 
-        daftar_pengarang = []
-
-        for row in self._database_mock:
-
-            if row[0] == id_buku:
-
-                pengarang = BookAuthor(
-                    id_buku=row[0],
-                    pengarang=row[1]
-                )
-
-                daftar_pengarang.append(pengarang)
-
-        return daftar_pengarang
-
-    # Menambahkan pengarang untuk sebuah buku
-    def addAuthors(self, id_buku, daftar_pengarang):
-
-        try:
+    def addAuthors(self, id_buku, daftar_pengarang, session=None):
+        """Menambahkan daftar pengarang untuk sebuah buku."""
+        def _apply_add(db):
             for pengarang in daftar_pengarang:
-
-                data_pengarang = (
-                    id_buku,
+                nama = (
                     pengarang.pengarang
+                    if hasattr(pengarang, "pengarang")
+                    else str(pengarang)
                 )
-
-                self._database_mock.append(data_pengarang)
-
+                db.add(BookAuthor(id_buku=id_buku, pengarang=nama.strip()))
+            db.flush()
             return True
 
-        except Exception as error:
+        if session is not None:
+            return _apply_add(session)
+
+        try:
+            with get_db_session() as db:
+                return _apply_add(db)
+        except SQLAlchemyError as error:
             print("Gagal menambahkan pengarang:", error)
             return False
 
-    # Menghapus semua pengarang berdasarkan ID buku
-    def deleteByBookId(self, id_buku):
+    def deleteByBookId(self, id_buku, session=None):
+        """Menghapus semua pengarang berdasarkan ID buku."""
+        stmt = delete(BookAuthor).where(BookAuthor.id_buku == id_buku)
 
-        self._database_mock = [
-            row for row in self._database_mock
-            if row[0] != id_buku
-        ]
+        if session is not None:
+            session.execute(stmt)
+            session.flush()
+            return True
 
-        return True
+        try:
+            with get_db_session() as db:
+                db.execute(stmt)
+                db.flush()
+            return True
+        except SQLAlchemyError as error:
+            print("Gagal menghapus pengarang:", error)
+            return False
 
-    # Mengganti daftar pengarang sebuah buku
-    def updateAuthors(self, id_buku, daftar_pengarang):
+    def updateAuthors(self, id_buku, daftar_pengarang, session=None):
+        """Mengganti seluruh daftar pengarang sebuah buku dalam satu transaksi."""
+        def _apply_update(db):
+            db.execute(delete(BookAuthor).where(BookAuthor.id_buku == id_buku))
+            for pengarang in daftar_pengarang:
+                nama = (
+                    pengarang.pengarang
+                    if hasattr(pengarang, "pengarang")
+                    else str(pengarang)
+                )
+                db.add(BookAuthor(id_buku=id_buku, pengarang=nama.strip()))
+            db.flush()
+            return True
 
-        self.deleteByBookId(id_buku)
+        if session is not None:
+            return _apply_update(session)
 
-        return self.addAuthors(id_buku, daftar_pengarang)
+        try:
+            with get_db_session() as db:
+                return _apply_update(db)
+        except SQLAlchemyError as error:
+            print("Gagal memperbarui pengarang:", error)
+            return False

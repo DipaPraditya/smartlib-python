@@ -21,7 +21,7 @@ def member_to_dict(member):
         "nomor_telepon": ", ".join(
             telepon.nomor_telepon for telepon in daftar_nomor_telepon
         ),
-        "status_keaktifan": member.status_keaktifan
+        "status_keaktifan": int(member.status_keaktifan)
     }
 
 
@@ -130,15 +130,8 @@ def add_member():
 
     data = request.get_json()
 
-    daftar_anggota = member_service.getAll()
-
-    id_baru = max(
-        (anggota.id_anggota for anggota in daftar_anggota),
-        default=0
-    ) + 1
-
     anggota_baru = Member(
-        id_baru,
+        None,
         data["nomor_anggota"],
         data["nama_anggota"],
         data["email"],
@@ -146,7 +139,7 @@ def add_member():
     )
 
     daftar_nomor_telepon = buat_daftar_telepon(
-        id_baru,
+        None,
         data.get("nomor_telepon", "")
     )
 
@@ -154,14 +147,14 @@ def add_member():
     try:
 
         # Memanggil Service untuk menyimpan buku dan pengarang
-        hasil = member_service.addMember(
+        hasil, pesan = member_service.addMember(
             anggota_baru,
             daftar_nomor_telepon
         )
         
         if not hasil:
             return jsonify({
-                "message": "Gagal menambahkan anggota"
+                "message": pesan
             }), 400
 
         return jsonify({

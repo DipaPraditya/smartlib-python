@@ -146,20 +146,19 @@ def addReturn():
         }), 400
 
     try:
-        hasil = transaction_service.addReturn(
-            id_peminjaman,
+        berhasil, pesan = transaction_service.addReturn(
+            int(id_peminjaman),
             tanggal_kembali,
             status_pembayaran
         )
 
-        # TransactionService mengembalikan pesan string
-        if hasil != "Pengembalian berhasil diproses.":
+        if not berhasil:
             return jsonify({
-                "message": hasil
+                "message": pesan
             }), 400
 
         return jsonify({
-            "message": hasil
+            "message": pesan
         }), 201
 
     except (ValueError, TypeError) as error:
@@ -171,13 +170,13 @@ def addReturn():
 @return_route.route("/pengembalian/<int:id_pengembalian>", methods=["DELETE"])
 def deleteReturn(id_pengembalian):
 
-    hasil = transaction_service.deleteReturn(id_pengembalian)
+    berhasil, pesan = transaction_service.deleteReturn(id_pengembalian)
 
-    if hasil != "Pengembalian berhasil dihapus.":
+    if not berhasil:
         return jsonify({
-            "message": hasil
+            "message": pesan
         }), 400
 
     return jsonify({
-        "message": hasil
+        "message": pesan
     }), 200

@@ -1,73 +1,96 @@
+from sqlalchemy import delete, select
+from sqlalchemy.exc import SQLAlchemyError
+
+from database import get_db_session
 from entities.member_phone import MemberPhone
 
 
 class memberPhoneDAL:
+    """Data Access Layer untuk entitas MemberPhone menggunakan SQLAlchemy ORM."""
 
-    def __init__(self):
+    def getByMemberId(self, id_anggota, session=None):
+        """Mengambil semua nomor telepon berdasarkan ID anggota."""
+        stmt = select(MemberPhone).where(MemberPhone.id_anggota == id_anggota)
 
-        self._database_mock = [
-            (1, "081234567890"),
-            (1, "085678901234"),
-            (2, "082345678901"),
-            (3, "083456789012"),
-            (4, "084567890123"),
-            (5, "085678901234"),
-            (6, "086789012345"),
-            (7, "087890123456"),
-            (7, "089590123456"),
+        if session is not None:
+            return list(session.scalars(stmt).all())
 
-        ]
+        with get_db_session() as db:
+            return list(db.scalars(stmt).all())
 
-    # Mengambil semua nomor telepon berdasarkan ID anggota
-    def getByMemberId(self, id_anggota):
-
-        daftar_telepon = []
-
-        for row in self._database_mock:
-
-            if row[0] == id_anggota:
-
-                telepon = MemberPhone(
-                    id_anggota=row[0],
-                    nomor_telepon=row[1]
-                )
-
-                daftar_telepon.append(telepon)
-
-        return daftar_telepon
-
-    # Menambahkan nomor telepon untuk anggota
-    def addPhones(self, id_anggota, daftar_telepon):
-
-        try:
+    def addPhones(self, id_anggota, daftar_telepon, session=None):
+        """Menambahkan daftar nomor telepon untuk anggota."""
+        def _apply_add(db):
             for row in daftar_telepon:
-
-                data_telepon = (
-                    id_anggota,
+                nomor = (
                     row.nomor_telepon
+                    if hasattr(row, "nomor_telepon")
+                    else str(row)
                 )
-
-                self._database_mock.append(data_telepon)
-
+                db.add(
+                    MemberPhone(
+                        id_anggota=id_anggota,
+                        nomor_telepon=nomor.strip(),
+                    )
+                )
+            db.flush()
             return True
 
-        except Exception as error:
+        if session is not None:
+            return _apply_add(session)
+
+        try:
+            with get_db_session() as db:
+                return _apply_add(db)
+        except SQLAlchemyError as error:
             print("Gagal menambahkan nomor telepon:", error)
             return False
 
-    # Menghapus semua nomor telepon berdasarkan ID anggota
-    def deleteByMemberId(self, id_anggota):
+    def deleteByMemberId(self, id_anggota, session=None):
+        """Menghapus semua nomor telepon berdasarkan ID anggota."""
+        stmt = delete(MemberPhone).where(MemberPhone.id_anggota == id_anggota)
 
-        self._database_mock = [
-            row for row in self._database_mock
-            if row[0] != id_anggota
-        ]
+        if session is not None:
+            session.execute(stmt)
+            session.flush()
+            return True
 
-        return True
+        try:
+            with get_db_session() as db:
+                db.execute(stmt)
+                db.flush()
+            return True
+        except SQLAlchemyError as error:
+            print("Gagal menghapus nomor telepon:", error)
+            return False
 
-    # Mengganti daftar nomor telepon anggota
-    def updatePhones(self, id_anggota, daftar_telepon):
+    def updatePhones(self, id_anggota, daftar_telepon, session=None):
+        """Mengganti seluruh daftar nomor telepon anggota dalam satu transaksi."""
+        def _apply_update(db):
+            db.execute(
+                delete(MemberPhone).where(MemberPhone.id_anggota == id_anggota)
+            )
+            for row in daftar_telepon:
+                nomor = (
+                    row.nomor_telepon
+                    if hasattr(row, "nomor_telepon")
+                    else str(row)
+                )
+                db.add(
+                    MemberPhone(
+                        id_anggota=id_anggota,
+                        nomor_telepon=nomor.strip(),
+                    )
+                )
+            db.flush()
+            return True
 
-        self.deleteByMemberId(id_anggota)
+        if session is not None:
+            return _apply_update(session)
 
-        return self.addPhones(id_anggota, daftar_telepon)
+        try:
+            with get_db_session() as db:
+                return _apply_update(db)
+        except SQLAlchemyError as error:
+            print("Gagal memperbarui nomor telepon:", error)
+            return False

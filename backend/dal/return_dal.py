@@ -1,105 +1,155 @@
-from entities.peminjaman import Return
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import joinedload
+
+from database import get_db_session
+from entities.loan import Loan
+from entities.pengembalian import Return
+
 
 class returnDAL:
+    """Data Access Layer untuk entitas Return (tabel `pengembalian`) menggunakan SQLAlchemy ORM."""
 
-    def __init__(self):
-        self._database_mock = [
-            # JULI
-            (1, 1, "2026-07-08", 0, 0, "Lunas"),
-            (2, 2, "2026-07-20", 3, 15000, "Lunas"),
-
-            # AGUSTUS
-            (3, 3, "2026-08-09", 0, 0, "Lunas"),
-            (4, 4, "2026-08-25", 3, 15000, "Belum Lunas"),
-
-            # SEPTEMBER
-            (5, 5, "2026-09-07", 0, 0, "Lunas"),
-            (6, 6, "2026-09-21", 2, 10000, "Lunas"),
-
-            # OKTOBER
-            (7, 7, "2026-10-07", 0, 0, "Lunas"),
-            (8, 8, "2026-10-24", 2, 10000, "Belum Lunas"),
-
-            # NOVEMBER
-            (9, 9, "2026-11-07", 0, 0, "Lunas"),
-            (10, 10, "2026-11-20", 3, 15000, "Belum Lunas"),
-        ]
-
-    def getAll(self):
-        daftar_pengembalian = []
-
-        for row in self._database_mock:
-            pengembalian = Return(*row)
-            daftar_pengembalian.append(pengembalian)
-
-        return daftar_pengembalian
-
-    def getById(self, id_pengembalian):
-        for row in self._database_mock:
-            if row[0] == id_pengembalian:
-                return Return(*row)
-
-        return None
-
-    def addReturn(self, pengembalian):
-        try:
-            data_pengembalian = (
-                pengembalian.id_pengembalian,
-                pengembalian.id_peminjaman,
-                pengembalian.tanggal_kembali_aktual,
-                pengembalian.jumlah_hari_terlambat,
-                pengembalian.denda_terlambat,
-                pengembalian.status_pembayaran_denda
+    def get_all_returns(self, session=None):
+        """Mengambil seluruh data pengembalian beserta relasi loan, member, dan book."""
+        stmt = (
+            select(Return)
+            .options(
+                joinedload(Return.loan).joinedload(Loan.member),
+                joinedload(Return.loan).joinedload(Loan.book),
             )
+            .order_by(Return.id_pengembalian)
+        )
 
-            self._database_mock.append(data_pengembalian)
+        if session is not None:
+            return list(session.scalars(stmt).all())
+
+        with get_db_session() as db:
+            return list(db.scalars(stmt).all())
+
+    def get_return_by_id(self, id_pengembalian, session=None):
+        """Mengambil satu pengembalian berdasarkan primary key id_pengembalian."""
+        if session is not None:
+            return session.get(Return, id_pengembalian)
+
+        with get_db_session() as db:
+            return db.get(Return, id_pengembalian)
+
+    def get_return_by_loan_id(self, id_peminjaman, session=None):
+        """Mengambil data pengembalian berdasarkan foreign key id_peminjaman."""
+        stmt = select(Return).where(Return.id_peminjaman == id_peminjaman)
+
+        if session is not None:
+            return session.scalars(stmt).first()
+
+        with get_db_session() as db:
+            return db.scalars(stmt).first()
+
+    def add_return(self, pengembalian, session=None):
+        """Menambahkan record pengembalian baru ke database."""
+        if session is not None:
+            session.add(pengembalian)
+            session.flush()
             return True
 
-        except Exception as error:
+        try:
+            with get_db_session() as db:
+                db.add(pengembalian)
+                db.flush()
+            return True
+        except SQLAlchemyError as error:
             print("Gagal menambahkan pengembalian:", error)
             return False
 
-    def updateStatus(self, id_pengembalian, status_baru):
-        for index, row in enumerate(self._database_mock):
-            if row[0] == id_pengembalian:
-                data_baru = (
-                    row[0], 
-                    row[1], 
-                    row[2],
-                    row[3], 
-                    row[4], 
-                    status_baru
-                )
+    def update_status(self, id_pengembalian, status_baru, session=None):
+        """Memperbarui status_pembayaran_denda pada pengembalian."""
+        def _apply_update(db):
+            pengembalian = db.get(Return, id_pengembalian)
+            if pengembalian is None:
+                return False
+            pengembalian.status_pembayaran_denda = status_baru
+            db.flush()
+            return True
 
-                self._database_mock[index] = data_baru
-                return True
+        if session is not None:
+            return _apply_update(session)
 
-        return False
+        try:
+            with get_db_session() as db:
+                return _apply_update(db)
+        except SQLAlchemyError as error:
+            print("Gagal memperbarui status pengembalian:", error)
+            return False
 
-    def deleteReturn(self, id_pengembalian):
-        for index, row in enumerate(self._database_mock):
-            if row[0] == id_pengembalian:
-                del self._database_mock[index]
-                return True
+    def delete_return(self, id_pengembalian, session=None):
+        """Menghapus record pengembalian berdasarkan id_pengembalian."""
+        def _apply_delete(db):
+            pengembalian = db.get(Return, id_pengembalian)
+            if pengembalian is None:
+                return False
+            db.delete(pengembalian)
+            db.flush()
+            return True
 
-        return False
+        if session is not None:
+            return _apply_delete(session)
 
-    def getByLoanId(self, id_peminjaman):
-        for row in self._database_mock:
-            if row[1] == id_peminjaman:
-                return Return(*row)
+        try:
+            with get_db_session() as db:
+                return _apply_delete(db)
+        except SQLAlchemyError as error:
+            print("Gagal menghapus pengembalian:", error)
+            return False
 
-        return None
+    def delete_by_loan_id(self, id_peminjaman, session=None):
+        """Menghapus record pengembalian berdasarkan id_peminjaman."""
+        stmt = delete(Return).where(Return.id_peminjaman == id_peminjaman)
 
-    def deleteByLoanId(self, id_peminjaman):
+        if session is not None:
+            result = session.execute(stmt)
+            session.flush()
+            return result.rowcount > 0
 
-        for index, row in enumerate(self._database_mock):
-            if row[1] == id_peminjaman:
-                del self._database_mock[index]
-                return True
+        try:
+            with get_db_session() as db:
+                result = db.execute(stmt)
+                db.flush()
+                return result.rowcount > 0
+        except SQLAlchemyError as error:
+            print("Gagal menghapus pengembalian:", error)
+            return False
 
-        return False
+    def get_total(self, session=None):
+        """Menghitung total record pengembalian di database."""
+        stmt = select(func.count(Return.id_pengembalian))
 
-    def getTotal(self):
+        if session is not None:
+            return session.scalar(stmt) or 0
 
-        return len(self._database_mock)
+        with get_db_session() as db:
+            return db.scalar(stmt) or 0
+
+    # Alias kompatibilitas dengan pemanggilan metode lama di Business Logic
+    def getAll(self, session=None):
+        return self.get_all_returns(session=session)
+
+    def getById(self, id_pengembalian, session=None):
+        return self.get_return_by_id(id_pengembalian, session=session)
+
+    def getByLoanId(self, id_peminjaman, session=None):
+        return self.get_return_by_loan_id(id_peminjaman, session=session)
+
+    def addReturn(self, pengembalian, session=None):
+        return self.add_return(pengembalian, session=session)
+
+    def updateStatus(self, id_pengembalian, status_baru, session=None):
+        return self.update_status(id_pengembalian, status_baru, session=session)
+
+    def deleteReturn(self, id_pengembalian, session=None):
+        return self.delete_return(id_pengembalian, session=session)
+
+    def deleteByLoanId(self, id_peminjaman, session=None):
+        return self.delete_by_loan_id(id_peminjaman, session=session)
+
+    def getTotal(self, session=None):
+        return self.get_total(session=session)

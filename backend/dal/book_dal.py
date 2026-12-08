@@ -1,151 +1,183 @@
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
+
+from database import get_db_session
 from entities.book import Book
 
 
 class bookDAL:
+    """Data Access Layer untuk entitas Book menggunakan SQLAlchemy ORM."""
 
-    def __init__(self):
+    def get_all_books(self, session=None):
+        """Mengambil seluruh data buku dari database."""
+        stmt = select(Book).order_by(Book.id_buku)
 
-        self._database_mock = [
-            (1, "9786020312347", "10 Dosa Besar Penahan Doksli", "Gramedia", 2005, 5, 4),
-            (2, "9786020315677", "Kitab Rongawi Anti Suki", "Gramedia", 2009, 6, 5),
-            (3, "9786020523317", "Filosofi Teras", "Kompas", 2018, 3, 2),
-            (4, "9786020412345", "Monyet Hijau Banyumas", "Gramedia", 2019, 5, 4),
-            (5, "9786020334567", "Islam Ala Prabowo", "Gramedia", 2014, 4, 3),
-            (6, "9786020456789", "Dilan 2077 Cyberpunk", "Gramedia", 2014, 4, 4),
-            (7, "9786020678912", "Madilog", "Malaka Project", 2018, 3, 3),
-        ]
+        if session is not None:
+            return list(session.scalars(stmt).all())
 
-    # Mengambil seluruh data buku
-    def getAll(self):
+        with get_db_session() as db:
+            return list(db.scalars(stmt).all())
 
-        daftar_buku = []
+    def get_book_by_id(self, id_buku, session=None):
+        """Mengambil satu buku berdasarkan primary key id_buku."""
+        if session is not None:
+            return session.get(Book, id_buku)
 
-        for row in self._database_mock:
+        with get_db_session() as db:
+            return db.get(Book, id_buku)
 
-            buku = Book(
-                id_buku=row[0],
-                isbn=row[1],
-                judul_buku=row[2],
-                penerbit=row[3],
-                tahun_terbit=row[4],
-                jumlah_salinan=row[5],
-                stok_tersedia=row[6]
-            )
+    def get_book_by_isbn(self, isbn, session=None):
+        """Mengambil satu buku berdasarkan ISBN."""
+        stmt = select(Book).where(Book.isbn == isbn)
 
-            daftar_buku.append(buku)
+        if session is not None:
+            return session.scalars(stmt).first()
 
-        return daftar_buku
+        with get_db_session() as db:
+            return db.scalars(stmt).first()
 
-    # Mengambil buku berdasarkan ID
-    def getById(self, id_buku):
+    def add_book(self, book, session=None):
+        """Menambahkan record buku baru ke database."""
+        if session is not None:
+            session.add(book)
+            session.flush()
+            return True
 
-        for row in self._database_mock:
+        try:
+            with get_db_session() as db:
+                db.add(book)
+                db.flush()
+            return True
+        except SQLAlchemyError as error:
+            print("Gagal menambahkan buku:", error)
+            return False
 
-            if row[0] == id_buku:
-
-                return Book(
-                    id_buku=row[0],
-                    isbn=row[1],
-                    judul_buku=row[2],
-                    penerbit=row[3],
-                    tahun_terbit=row[4],
-                    jumlah_salinan=row[5],
-                    stok_tersedia=row[6]
-                )
-
-        return None
-
-    # Menambahkan buku
-    def addBook(self, buku):
-
-        data_buku = (
-            buku.id_buku,
-            buku.isbn,
-            buku.judul_buku,
-            buku.penerbit,
-            buku.tahun_terbit,
-            buku.jumlah_salinan,
-            buku.stok_tersedia
+    def update_book(self, id_buku, data, session=None):
+        """Memperbarui record buku berdasarkan id_buku (menerima objek Book atau dict)."""
+        fields = (
+            "isbn",
+            "judul_buku",
+            "penerbit",
+            "tahun_terbit",
+            "jumlah_salinan",
+            "stok_tersedia",
         )
 
-        self._database_mock.append(data_buku)
+        def _apply_update(db):
+            buku = db.get(Book, id_buku)
+            if buku is None:
+                return False
 
-        return True
+            for field in fields:
+                if isinstance(data, dict):
+                    if field in data:
+                        setattr(buku, field, data[field])
+                else:
+                    setattr(buku, field, getattr(data, field))
+            db.flush()
+            return True
 
-    # Memperbarui data buku
-    def updateBook(self, id_buku, data_baru):
+        if session is not None:
+            return _apply_update(session)
 
-        for i, row in enumerate(self._database_mock):
+        try:
+            with get_db_session() as db:
+                return _apply_update(db)
+        except SQLAlchemyError as error:
+            print("Gagal memperbarui buku:", error)
+            return False
 
-            if row[0] == id_buku:
+    def delete_book(self, id_buku, session=None):
+        """Menghapus record buku berdasarkan id_buku."""
+        def _apply_delete(db):
+            buku = db.get(Book, id_buku)
+            if buku is None:
+                return False
+            db.delete(buku)
+            db.flush()
+            return True
 
-                data_buku = (
-                    id_buku,
-                    data_baru.isbn,
-                    data_baru.judul_buku,
-                    data_baru.penerbit,
-                    data_baru.tahun_terbit,
-                    data_baru.jumlah_salinan,
-                    data_baru.stok_tersedia
-                )
+        if session is not None:
+            return _apply_delete(session)
 
-                self._database_mock[i] = data_buku
+        try:
+            with get_db_session() as db:
+                return _apply_delete(db)
+        except SQLAlchemyError as error:
+            print("Gagal menghapus buku:", error)
+            return False
 
-                return True
+    def decrease_stock(self, id_buku, session=None):
+        """Mengurangi stok_tersedia sebanyak 1 pada database."""
+        def _apply(db):
+            buku = db.get(Book, id_buku)
+            if buku is None:
+                return False
+            buku.stok_tersedia -= 1
+            db.flush()
+            return True
 
-        return False
+        if session is not None:
+            return _apply(session)
 
-    # Menghapus buku
-    def deleteBook(self, id_buku):
+        try:
+            with get_db_session() as db:
+                return _apply(db)
+        except SQLAlchemyError as error:
+            print("Gagal mengurangi stok buku:", error)
+            return False
 
-        for i, row in enumerate(self._database_mock):
+    def increase_stock(self, id_buku, session=None):
+        """Menambah stok_tersedia sebanyak 1 pada database."""
+        def _apply(db):
+            buku = db.get(Book, id_buku)
+            if buku is None:
+                return False
+            buku.stok_tersedia += 1
+            db.flush()
+            return True
 
-            if row[0] == id_buku:
+        if session is not None:
+            return _apply(session)
 
-                del self._database_mock[i]
+        try:
+            with get_db_session() as db:
+                return _apply(db)
+        except SQLAlchemyError as error:
+            print("Gagal menambah stok buku:", error)
+            return False
 
-                return True
+    def get_total(self, session=None):
+        """Menghitung total record buku di database."""
+        stmt = select(func.count(Book.id_buku))
 
-        return False
+        if session is not None:
+            return session.scalar(stmt) or 0
 
-    # Mengurangi stok buku ketika dipinjam
-    def kurangiStok(self, id_buku):
+        with get_db_session() as db:
+            return db.scalar(stmt) or 0
 
-        for i, row in enumerate(self._database_mock):
+    # Alias agar tetap kompatibel dengan pemanggilan metode lama di Business Logic
+    def getAll(self, session=None):
+        return self.get_all_books(session=session)
 
-            if row[0] == id_buku:
+    def getById(self, id_buku, session=None):
+        return self.get_book_by_id(id_buku, session=session)
 
-                if row[6] <= 0:
-                    return False
+    def addBook(self, buku, session=None):
+        return self.add_book(buku, session=session)
 
-                data_baru = list(row)
-                data_baru[6] -= 1
+    def updateBook(self, id_buku, data_baru, session=None):
+        return self.update_book(id_buku, data_baru, session=session)
 
-                self._database_mock[i] = tuple(data_baru)
+    def deleteBook(self, id_buku, session=None):
+        return self.delete_book(id_buku, session=session)
 
-                return True
+    def kurangiStok(self, id_buku, session=None):
+        return self.decrease_stock(id_buku, session=session)
 
-        return False
+    def tambahStok(self, id_buku, session=None):
+        return self.increase_stock(id_buku, session=session)
 
-    # Menambahkan stok buku saat peminjaman dikembalikan atau dihapus
-    def tambahStok(self, id_buku):
-        
-        for i, row in enumerate(self._database_mock):
-
-            if row[0] == id_buku:
-
-                if row[6] >= row[5]:
-                    return False
-
-                data_baru = list(row)
-                data_baru[6] += 1
-
-                self._database_mock[i] = tuple(data_baru)
-
-                return True
-
-        return False
-                
-    def getTotal(self):
-        
-        return len(self._database_mock)
+    def getTotal(self, session=None):
+        return self.get_total(session=session)

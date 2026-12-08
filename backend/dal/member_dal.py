@@ -1,105 +1,135 @@
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
+
+from database import get_db_session
 from entities.member import Member
 
 
 class memberDAL:
+    """Data Access Layer untuk entitas Member menggunakan SQLAlchemy ORM."""
 
-    def __init__(self):
+    def get_all_members(self, session=None):
+        """Mengambil seluruh data anggota dari database."""
+        stmt = select(Member).order_by(Member.id_anggota)
 
-        self._database_mock = [
-            (1, "AGT001", "Manhatan Cafe", "Manhatan@gmail.com", 1),
-            (2, "AGT002", "Oguri Cap", "Oguri@gmail.com", 1),
-            (3, "AGT003", "Winning Ticket", "Winning@gmail.com", 1),
-            (4, "AGT004", "Grass Wonder", "Grass@gmail.com", 1),
-            (5, "AGT005", "GoldShip", "Goldship@gmail.com", 1),
-            (6, "AGT006", "Rice Shower", "Rice@gmail.com", 1),
-            (7, "AGT007", "Agnes Tachyon", "Agnes@gmail.com", 0)
-        ]
+        if session is not None:
+            return list(session.scalars(stmt).all())
 
-    # Mengambil seluruh data anggota
-    def getAll(self):
+        with get_db_session() as db:
+            return list(db.scalars(stmt).all())
 
-        daftar_member = []
+    def get_member_by_id(self, id_anggota, session=None):
+        """Mengambil satu anggota berdasarkan primary key id_anggota."""
+        if session is not None:
+            return session.get(Member, id_anggota)
 
-        for row in self._database_mock:
+        with get_db_session() as db:
+            return db.get(Member, id_anggota)
 
-            member = Member(
-                id_anggota=row[0],
-                nomor_anggota=row[1],
-                nama_anggota=row[2],
-                email=row[3],
-                status_keaktifan=row[4]
-            )
+    def get_member_by_number(self, nomor_anggota, session=None):
+        """Mengambil satu anggota berdasarkan nomor_anggota."""
+        stmt = select(Member).where(Member.nomor_anggota == nomor_anggota)
 
-            daftar_member.append(member)
+        if session is not None:
+            return session.scalars(stmt).first()
 
-        return daftar_member
+        with get_db_session() as db:
+            return db.scalars(stmt).first()
 
-    # Mengambil anggota berdasarkan ID
-    def getById(self, id_anggota):
+    def add_member(self, member, session=None):
+        """Menambahkan record anggota baru ke database."""
+        if session is not None:
+            session.add(member)
+            session.flush()
+            return True
 
-        for row in self._database_mock:
+        try:
+            with get_db_session() as db:
+                db.add(member)
+                db.flush()
+            return True
+        except SQLAlchemyError as error:
+            print("Gagal menambahkan anggota:", error)
+            return False
 
-            if row[0] == id_anggota:
-
-                return Member(
-                    id_anggota=row[0],
-                    nomor_anggota=row[1],
-                    nama_anggota=row[2],
-                    email=row[3],
-                    status_keaktifan=row[4]
-                )
-
-        return None
-
-    # Menambahkan anggota
-    def addMember(self, member):
-
-        data_member = (
-            member.id_anggota,
-            member.nomor_anggota,
-            member.nama_anggota,
-            member.email,
-            member.status_keaktifan
+    def update_member(self, id_anggota, data, session=None):
+        """Memperbarui record anggota berdasarkan id_anggota (menerima Member atau dict)."""
+        fields = (
+            "nomor_anggota",
+            "nama_anggota",
+            "email",
+            "status_keaktifan",
         )
 
-        self._database_mock.append(data_member)
+        def _apply_update(db):
+            anggota = db.get(Member, id_anggota)
+            if anggota is None:
+                return False
 
-        return True
+            for field in fields:
+                if isinstance(data, dict):
+                    if field in data:
+                        setattr(anggota, field, data[field])
+                else:
+                    setattr(anggota, field, getattr(data, field))
+            db.flush()
+            return True
 
-    # Memperbarui data anggota
-    def updateMember(self, id_anggota, data_baru):
+        if session is not None:
+            return _apply_update(session)
 
-        for i, row in enumerate(self._database_mock):
+        try:
+            with get_db_session() as db:
+                return _apply_update(db)
+        except SQLAlchemyError as error:
+            print("Gagal memperbarui anggota:", error)
+            return False
 
-            if row[0] == id_anggota:
+    def delete_member(self, id_anggota, session=None):
+        """Menghapus record anggota berdasarkan id_anggota."""
+        def _apply_delete(db):
+            anggota = db.get(Member, id_anggota)
+            if anggota is None:
+                return False
+            db.delete(anggota)
+            db.flush()
+            return True
 
-                data_member = (
-                    id_anggota,
-                    data_baru.nomor_anggota,
-                    data_baru.nama_anggota,
-                    data_baru.email,
-                    data_baru.status_keaktifan
-                )
+        if session is not None:
+            return _apply_delete(session)
 
-                self._database_mock[i] = data_member
+        try:
+            with get_db_session() as db:
+                return _apply_delete(db)
+        except SQLAlchemyError as error:
+            print("Gagal menghapus anggota:", error)
+            return False
 
-                return True
+    def get_total(self, session=None):
+        """Menghitung total record anggota di database."""
+        stmt = select(func.count(Member.id_anggota))
 
-        return False
+        if session is not None:
+            return session.scalar(stmt) or 0
 
-    # Menghapus anggota
-    def deleteMember(self, id_anggota):
+        with get_db_session() as db:
+            return db.scalar(stmt) or 0
 
-        for i, row in enumerate(self._database_mock):
+    # Alias kompatibilitas dengan pemanggilan metode lama di Business Logic
+    def getAll(self, session=None):
+        return self.get_all_members(session=session)
 
-            if row[0] == id_anggota:
+    def getById(self, id_anggota, session=None):
+        return self.get_member_by_id(id_anggota, session=session)
 
-                del self._database_mock[i]
+    def addMember(self, member, session=None):
+        return self.add_member(member, session=session)
 
-                return True
+    def updateMember(self, id_anggota, data_baru, session=None):
+        return self.update_member(id_anggota, data_baru, session=session)
 
-        return False
+    def deleteMember(self, id_anggota, session=None):
+        return self.delete_member(id_anggota, session=session)
 
-    def getTotal(self):
-        
-        return len(self._database_mock)
+    def getTotal(self, session=None):
+        return self.get_total(session=session)

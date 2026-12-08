@@ -17,8 +17,8 @@ def loan_to_dict(loan):
         "id_peminjaman": loan.id_peminjaman,
         "id_anggota": loan.id_anggota,
         "id_buku": loan.id_buku,
-        "tanggal_pinjam": loan.tanggal_pinjam,
-        "tanggal_batas_kembali": loan.tanggal_batas_kembali,
+        "tanggal_pinjam": str(loan.tanggal_pinjam),
+        "tanggal_batas_kembali": str(loan.tanggal_batas_kembali),
         "status_peminjaman": loan.status_peminjaman
     }
 
@@ -60,8 +60,8 @@ def get_all_loan():
             "id_buku": loan.id_buku,
             "nama_anggota": member.nama_anggota if member else "-",
             "judul_buku": buku.judul_buku if buku else "-",
-            "tanggal_pinjam": loan.tanggal_pinjam,
-            "tanggal_batas_kembali": loan.tanggal_batas_kembali,
+            "tanggal_pinjam": str(loan.tanggal_pinjam),
+            "tanggal_batas_kembali": str(loan.tanggal_batas_kembali),
             "status_peminjaman": loan.status_peminjaman
         })
 
@@ -118,21 +118,13 @@ def get_loan_by_id(id_peminjaman):
 def add_loan():
     data = request.get_json()
 
-    daftar_loan = loan_service.getAll()
-
-    id_baru = max(
-        (loan.id_peminjaman for loan in daftar_loan),
-        default=0
-    ) + 1
-
     peminjaman_baru = Loan(
-
-        id_baru,
+        None,
         int(data["id_anggota"]),
         int(data["id_buku"]),
         data["tanggal_pinjam"],
         data["tanggal_batas_kembali"],
-        data["status_peminjaman"]
+        data.get("status_peminjaman", "Dipinjam")
     )
 
     try:

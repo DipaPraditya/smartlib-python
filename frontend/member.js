@@ -134,7 +134,6 @@ async function saveMember(event){
         if(!response.ok){
 
             throw new Error(results.message || "Gagal menambahkan anggota");
-            console.log(results.message);
         }
 
         alert("Anggota Berhasil Diperbarui");

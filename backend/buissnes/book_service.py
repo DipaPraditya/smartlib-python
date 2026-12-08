@@ -1,3 +1,7 @@
+from sqlalchemy.exc import SQLAlchemyError
+
+from database import get_db_session
+
 
 class BookService:
 
@@ -6,112 +10,115 @@ class BookService:
         self.book_author_service = book_author_service
 
     # Mengambil seluruh buku
-    def getAll(self):
-        return self.book_dal.getAll()
+    def getAll(self, session=None):
+        return self.book_dal.get_all_books(session=session)
 
     # Mengambil buku berdasarkan ID
-    def getById(self, id_buku):
-        return self.book_dal.getById(id_buku)
+    def getById(self, id_buku, session=None):
+        return self.book_dal.get_book_by_id(id_buku, session=session)
 
     # Mengambil pengarang berdasarkan ID buku
-    def getAuthors(self, id_buku):
-        return self.book_author_service.getByBookId(id_buku)
+    def getAuthors(self, id_buku, session=None):
+        return self.book_author_service.getByBookId(id_buku, session=session)
 
-    # Menambahkan buku dengan validasi
+    # Menambahkan buku dengan validasi dalam satu transaksi
+
     def addBook(self, buku, daftar_pengarang):
 
-        # Validasi jumlah salinan dan stok
-        if buku.jumlah_salinan < 0 or buku.stok_tersedia < 0:
-            return False
+        if self.book_dal.get_book_by_isbn(buku.isbn) is not None:
+            return False, "ISBN duplikat"
+
+        if not self.book_author_service.validasiPengarang(daftar_pengarang):
+            return False, "Data pengarang tidak valid"
 
         if buku.stok_tersedia > buku.jumlah_salinan:
-            return False
+            return False, "Stok tersedia melebihi jumlah salinan"
 
-        # Validasi ISBN duplikat
-        daftar_buku = self.book_dal.getAll()
+        try:
+            with get_db_session() as session:
 
-        for data in daftar_buku:
-            if data.isbn == buku.isbn:
-                return False
+                if not self.book_dal.add_book(buku, session=session):
+                    raise ValueError("Gagal menyimpan buku")
 
-        # Validasi pengarang sebelum menyimpan buku
-        if not self.book_author_service.validasiPengarang(daftar_pengarang):
-            return False
+                if not self.book_author_service.addAuthors(
+                    buku.id_buku,
+                    daftar_pengarang,
+                    session=session,
+                ):
+                    raise ValueError("Gagal menyimpan pengarang")
 
-        # Simpan data buku
-        berhasil = self.book_dal.addBook(buku)
+            return True, "Buku berhasil ditambahkan"
 
-        if not berhasil:
-            return False
+        except SQLAlchemyError as error:
+            print("Kesalahan database:", error)
+            return False, "Terjadi kesalahan database"
 
-        # Simpan data pengarang
-        berhasil = self.book_author_service.addAuthors(
-            buku.id_buku,
-            daftar_pengarang
-        )
+        except ValueError as error:
+            print("Kesalahan proses:", error)
+            return False, str(error)
 
-        # Jika gagal menyimpan pengarang, batalkan penambahan buku
-        if not berhasil:
-            self.book_dal.deleteBook(buku.id_buku)
-            return False
-
-        return True
-
-    # Memperbarui data buku
+    # Memperbarui data buku dalam satu transaksi
     def updateBook(self, id_buku, buku_baru, daftar_pengarang):
-
-        buku_lama = self.book_dal.getById(id_buku)
-
-        if buku_lama is None:
-            return False
-
-        # Validasi jumlah salinan dan stok
         if buku_baru.jumlah_salinan < 0 or buku_baru.stok_tersedia < 0:
             return False
 
         if buku_baru.stok_tersedia > buku_baru.jumlah_salinan:
             return False
 
+        buku_lama = self.book_dal.get_book_by_id(id_buku)
+        if buku_lama is None:
+            return False
+
         # Validasi ISBN agar tidak digunakan buku lain
-        daftar_buku = self.book_dal.getAll()
+        buku_isbn = self.book_dal.get_book_by_isbn(buku_baru.isbn)
+        if buku_isbn is not None and buku_isbn.id_buku != id_buku:
+            return False
 
-        for data in daftar_buku:
-            if data.isbn == buku_baru.isbn and data.id_buku != id_buku:
-                return False
-
-        # Validasi pengarang
         if not self.book_author_service.validasiPengarang(daftar_pengarang):
             return False
 
-        # Perbarui data buku
-        berhasil = self.book_dal.updateBook(id_buku, buku_baru)
+        try:
+            with get_db_session() as session:
+                if not self.book_dal.update_book(id_buku, buku_baru, session=session):
+                    raise ValueError("Gagal memperbarui buku.")
 
-        if not berhasil:
+                if not self.book_author_service.updateAuthors(
+                    id_buku,
+                    daftar_pengarang,
+                    session=session,
+                ):
+                    raise ValueError("Gagal memperbarui pengarang.")
+
+            return True
+        except (SQLAlchemyError, ValueError):
             return False
-
-        # Perbarui daftar pengarang
-        return self.book_author_service.updateAuthors(
-            id_buku,
-            daftar_pengarang
-        )
 
     # Menghapus buku
-    def deleteBook(self, id_buku):
+    def deleteBook(self, id_buku, session=None):
+        if session is not None:
+            buku = self.book_dal.get_book_by_id(id_buku, session=session)
+            if buku is None:
+                return False
+            if not self.book_author_service.deleteByBookId(id_buku, session=session):
+                return False
+            return self.book_dal.delete_book(id_buku, session=session)
 
-        buku = self.book_dal.getById(id_buku)
-
-        if buku is None:
+        try:
+            with get_db_session() as db:
+                buku = self.book_dal.get_book_by_id(id_buku, session=db)
+                if buku is None:
+                    return False
+                if not self.book_author_service.deleteByBookId(id_buku, session=db):
+                    raise ValueError("Gagal menghapus pengarang.")
+                if not self.book_dal.delete_book(id_buku, session=db):
+                    raise ValueError("Gagal menghapus buku.")
+            return True
+        except (SQLAlchemyError, ValueError):
             return False
-
-        if not self.book_author_service.deleteByBookId(id_buku):
-            return False
-
-        return self.book_dal.deleteBook(id_buku)
 
     # Mengurangi stok buku ketika dipinjam
-    def kurangiStok(self, id_buku):
-
-        buku = self.book_dal.getById(id_buku)
+    def kurangiStok(self, id_buku, session=None):
+        buku = self.book_dal.get_book_by_id(id_buku, session=session)
 
         if buku is None:
             return False
@@ -119,22 +126,19 @@ class BookService:
         if buku.stok_tersedia <= 0:
             return False
 
-        return self.book_dal.kurangiStok(id_buku)
+        return self.book_dal.decrease_stock(id_buku, session=session)
 
     # Menambahkan stok buku saat peminjaman dikembalikan atau dihapus
-    def tambahStok(self, id_buku):
-
-        buku = self.book_dal.getById(id_buku)
+    def tambahStok(self, id_buku, session=None):
+        buku = self.book_dal.get_book_by_id(id_buku, session=session)
 
         if buku is None:
             return False
 
         if buku.stok_tersedia >= buku.jumlah_salinan:
             return False
-        
-        return self.book_dal.tambahStok(id_buku)
 
-    def getTotal(self):
+        return self.book_dal.increase_stock(id_buku, session=session)
 
-        return self.book_dal.getTotal()
-
+    def getTotal(self, session=None):
+        return self.book_dal.get_total(session=session)

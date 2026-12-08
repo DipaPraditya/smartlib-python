@@ -1,49 +1,51 @@
-from datetime import date, timedelta
+from datetime import date
 
-class LoanService :
+
+class LoanService:
 
     def __init__(self, loan_dal):
         self.loan_dal = loan_dal
-    
-    def getAll(self):
 
-        daftar_loan = self.loan_dal.getAll()
-
+    def getAll(self, session=None):
+        daftar_loan = self.loan_dal.get_all_loans(session=session)
         today = date.today()
+        ada_perubahan = False
 
         for loan in daftar_loan:
-
             if loan.status_peminjaman == "Dipinjam":
-
-                tanggal_batas = date.fromisoformat(
-                str(loan.tanggal_batas_kembali)
-            )
-
+                tanggal_batas = date.fromisoformat(str(loan.tanggal_batas_kembali))
                 if today > tanggal_batas:
-
-                    self.loan_dal.updateStatus(
+                    self.loan_dal.update_status(
                         loan.id_peminjaman,
-                        "Terlambat"
+                        "Terlambat",
+                        session=session,
                     )
-        
-        return self.loan_dal.getAll()
+                    ada_perubahan = True
 
-    def getById(self, id_loan):
-        return self.loan_dal.getById(id_loan)
+        if ada_perubahan:
+            return self.loan_dal.get_all_loans(session=session)
+        return daftar_loan
 
-    def addLoan(self, loan):
-        return self.loan_dal.addLoan(loan)
+    def getById(self, id_loan, session=None):
+        return self.loan_dal.get_loan_by_id(id_loan, session=session)
 
-    def updateStatus(self, id_peminjaman, statusBaru):
-        return self.loan_dal.updateStatus(id_peminjaman, statusBaru)
+    def getByMemberId(self, id_anggota, session=None):
+        return self.loan_dal.get_loans_by_member(id_anggota, session=session)
 
-    def deleteLoan(self, id_peminjaman):
-        return self.loan_dal.deleteLoan(id_peminjaman)
+    def getByBookId(self, id_buku, session=None):
+        return self.loan_dal.get_loans_by_book(id_buku, session=session)
 
-    def getTotal(self):
+    def addLoan(self, loan, session=None):
+        return self.loan_dal.add_loan(loan, session=session)
 
-        return self.loan_dal.getTotal()
+    def updateStatus(self, id_peminjaman, statusBaru, session=None):
+        return self.loan_dal.update_status(id_peminjaman, statusBaru, session=session)
 
-    def getBukuTerpopuler(self, limit=3):
+    def deleteLoan(self, id_peminjaman, session=None):
+        return self.loan_dal.delete_loan(id_peminjaman, session=session)
 
-        return self.loan_dal.getBukuTerpopuler(limit)
+    def getTotal(self, session=None):
+        return self.loan_dal.get_total(session=session)
+
+    def getBukuTerpopuler(self, limit=3, session=None):
+        return self.loan_dal.get_popular_books(limit=limit, session=session)

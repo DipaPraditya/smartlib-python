@@ -134,13 +134,6 @@ async function saveBook(event) {
         if(!response.ok){
             if(response.status === 409){
                 alert(results.message);
-                document.getElementById("isbn").focus();
-                return;
-            }
-
-            if(response.status === 400){
-                alert(results.message);
-                document.getElementById("stok-tersedia").focus();
                 return;
             }
 
