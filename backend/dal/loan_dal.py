@@ -1,6 +1,7 @@
 from sqlalchemy import desc, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import joinedload
+from sqlalchemy import text
 
 from database import get_db_session
 from entities.loan import Loan
@@ -62,15 +63,27 @@ class loanDAL:
     def add_loan(self, loan, session=None):
         """Menambahkan record peminjaman baru ke database."""
         if session is not None:
-            session.add(loan)
-            session.flush()
-            return True
+            session.execute(
+                text("CALL SP_PinjamBuku(:anggota, :buku)"),
+                {
+                    "anggota": loan.id_anggota,
+                    "buku": loan.id_buku
+                }
+            )
+
+            return True, "Peminjaman berhasil."
 
         try:
             with get_db_session() as db:
-                db.add(loan)
-                db.flush()
-            return True
+                db.execute(
+                    text("CALL SP_PinjamBuku(:anggota, :buku)"),
+                    {
+                        "anggota": loan.id_anggota,
+                        "buku": loan.id_buku
+                    }
+                )
+                return True, "Peminjaman berhasil."
+    
         except SQLAlchemyError as error:
             print("Gagal menambahkan peminjaman:", error)
             return False

@@ -82,23 +82,15 @@ class TransactionService:
         # Insert peminjaman & kurangi stok buku dalam satu transaksi atomik
         try:
             with get_db_session() as session:
-                buku_db = self.book_service.getById(loan.id_buku, session=session)
-                stok_awal = buku_db.stok_tersedia
 
-                if not self.loan_service.addLoan(loan, session=session):
+                if not self.loan_service.addLoan(
+                    loan,
+                    session=session
+                ):
                     raise ValueError("Gagal menyimpan data peminjaman.")
 
-                # Cek apakah ada trigger MySQL yang sudah mengurangi stok setelah insert peminjaman
-                session.refresh(buku_db)
-                sudah_dikurangi_trigger = buku_db.stok_tersedia == stok_awal - 1
-
-                if not sudah_dikurangi_trigger:
-                    if not self.book_service.kurangiStok(loan.id_buku, session=session):
-                        raise ValueError(
-                            "Gagal mengurangi stok buku. Peminjaman dibatalkan."
-                        )
-
             return True, "Peminjaman berhasil ditambahkan."
+        
         except ValueError as error:
             return False, str(error)
         except SQLAlchemyError as error:
